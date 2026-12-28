@@ -29,6 +29,6 @@ services:
           name: tass-lms-db
           property: connectionString
       - key: ALLOWED_HOSTS
-        value: tass-lms.onrender.com,tass-lms.svischool.edu
+        value: tass-lms.onrender.com
       - key: CSRF_TRUSTED_ORIGINS
-        value: https://tass-lms.onrender.com,https://tass-lms.svischool.edu
+        value: https://tass-lms.onrender.com
