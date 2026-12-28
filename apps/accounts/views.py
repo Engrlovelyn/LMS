@@ -33,22 +33,6 @@ DEFAULT_MAX_FAILED_ATTEMPTS = 5
 RESET_TOKEN_EXPIRY_MINUTES = 30
 VERIFY_TOKEN_EXPIRY_HOURS = 48
 
-
-def login_diagnostic(get_view):
-    def wrapped(request, *args, **kwargs):
-        try:
-            return get_view(request, *args, **kwargs)
-        except Exception as exc:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "diagnostic": "{}: {}".format(type(exc).__name__, str(exc)),
-                },
-                status=500,
-            )
-
-    return wrapped
-
 ROLE_DASHBOARD_URLS = {
     "system_admin": "dashboards:ict",
     "registrar": "dashboards:registrar",
@@ -126,7 +110,6 @@ def _send_new_device_notice(user, device_info, ip_address):
         pass
 
 
-@login_diagnostic
 def login_view(request):
     try:
         payload = json.loads(request.body)
