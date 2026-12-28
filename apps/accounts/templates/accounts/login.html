@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – Login</title>
 <link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
+<link rel="preload" as="image" href="{% static 'dashboards/img/login_bg.webp' %}" media="(min-width: 901px)" fetchpriority="high">
+<link rel="preload" as="image" href="{% static 'dashboards/img/SVI_logo_clear.webp' %}" media="(min-width: 901px)" fetchpriority="high">
+<link rel="preload" as="image" href="{% static 'dashboards/img/TASS_logo_clear.webp' %}" media="(min-width: 901px)" fetchpriority="high">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/mobile.css' %}">
@@ -42,7 +45,7 @@
   .left-panel {
     width: 52%;
     background:
-      url("{% static 'dashboards/img/login_bg.png' %}");
+      url("{% static 'dashboards/img/login_bg.webp' %}");
     background-size: cover;
     background-position: center;
     display: flex;
@@ -733,7 +736,7 @@
       justify-content: center;
       padding: 48px 32px;
       text-align: center;
-      background: url("{% static 'dashboards/img/login_bg.png' %}") center / cover no-repeat;
+      background: url("{% static 'dashboards/img/login_bg.webp' %}") center / cover no-repeat;
     }
 
     .left-panel::before {
@@ -1022,7 +1025,7 @@
     padding: 42px clamp(38px, 4.2vw, 68px);
     justify-content: space-between;
     background:
-      url("{% static 'dashboards/img/login_bg.png' %}") center / cover no-repeat;
+      url("{% static 'dashboards/img/login_bg.webp' %}") center / cover no-repeat;
     isolation: isolate;
   }
 
@@ -1878,8 +1881,8 @@ body {
 
     <!-- Brand block -->
     <div class="right-logo-row">
-      <img src="{% static 'dashboards/img/SVI_logo_clear.png' %}" class="logo-box" alt="SVI Logo">
-      <img src="{% static 'dashboards/img/TASS_logo_clear.png' %}" class="logo-box" alt="TASS Logo">
+      <img src="{% static 'dashboards/img/SVI_logo_clear.webp' %}" class="logo-box" width="70" height="70" fetchpriority="high" decoding="async" alt="SVI Logo">
+      <img src="{% static 'dashboards/img/TASS_logo_clear.webp' %}" class="logo-box" width="70" height="70" fetchpriority="high" decoding="async" alt="TASS Logo">
       <div class="right-logo-title">
         <div class="big">San Vicente Institute</div>
         <div class="small">LEARNING MANAGEMENT SYSTEM</div>
@@ -2033,7 +2036,7 @@ body {
     <div style="background:linear-gradient(135deg,#111111 0%,#f59e0b 100%);border-radius:20px 20px 0 0;padding:32px 36px 28px;position:relative;overflow:hidden;">
       <div style="position:absolute;width:200px;height:200px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.07);top:-60px;right:-60px;"></div>
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
-        <img src="{% static 'dashboards/img/SVI_logo.png' %}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.25);" alt="">
+        <img src="{% static 'dashboards/img/SVI_logo.webp' %}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.25);" alt="">
         <img src="{% static 'dashboards/img/TASS_logo.webp' %}" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.25);" alt="">
         <div>
           <div style="font-family:'Fraunces',serif;font-size:20px;font-weight:700;color:#fff;">San Vicente Institute</div>
