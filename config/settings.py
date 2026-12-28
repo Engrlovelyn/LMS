@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 import sys
 import os
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -89,6 +90,7 @@ INSTALLED_APPS = [
     'channels',
 
     'apps.accounts.apps.AccountsConfig',
+    'apps.feedback.apps.FeedbackConfig',
     'apps.system_settings.apps.SystemSettingsConfig',
     'apps.academic_structure.apps.AcademicStructureConfig',
     'apps.virtual_classrooms.apps.VirtualClassroomsConfig',
@@ -105,6 +107,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -146,20 +149,36 @@ ASGI_APPLICATION = 'config.asgi.application'
 # Channel layer for realtime messaging. Defaults to a local Redis on port 6379.
 # Point REDIS_URL at the server's Redis for production (e.g. redis://:pass@host:6379/1).
 # Tests fall back to the in-memory layer so they don't need Redis running.
-CHANNEL_LAYERS = {
+REDIS_URL = os.getenv("REDIS_URL", "")
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                "hosts": [
+                    {
+                        "address": REDIS_URL,
+                        "socket_timeout": 30,
+                    }
+                ],
+            },
+        }
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels.layers.InMemoryChannelLayer",
+        }
+    }
+
+
+# Cache. The file-based backend survives dev-server restarts, so expensive
+# values (e.g. object-storage file sizes) are not re-fetched on every boot.
+CACHES = {
     "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {
-            "hosts": [
-                {
-                    "address": os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
-                    # redis-py 8 requires an explicit socket_timeout: without it the
-                    # blocking receive (brpop_timeout=5s) raises redis TimeoutError.
-                    # See django/channels_redis#422.
-                    "socket_timeout": 30,
-                }
-            ],
-        },
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / ".cache",
+        "TIMEOUT": 60 * 60 * 24 * 7,
     }
 }
 
@@ -167,16 +186,34 @@ CHANNEL_LAYERS = {
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME"),
-        "USER": os.getenv("DB_USER"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST"),
-        "PORT": os.getenv("DB_PORT"),
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+if DATABASE_URL:
+    database = urlparse(DATABASE_URL)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": database.path.lstrip("/"),
+            "USER": database.username,
+            "PASSWORD": database.password,
+            "HOST": database.hostname,
+            "PORT": database.port or "5432",
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("DB_NAME"),
+            "USER": os.getenv("DB_USER"),
+            "PASSWORD": os.getenv("DB_PASSWORD"),
+            "HOST": os.getenv("DB_HOST"),
+            "PORT": os.getenv("DB_PORT"),
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
+        }
+    }
 
 # Tests use an isolated in-memory SQLite database so they run without needing
 # PostgreSQL CREATEDB privileges on the tass_admin role. Run with plain
@@ -189,6 +226,10 @@ if "test" in sys.argv:
         }
     }
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+    }
     CHANNEL_LAYERS = {
         "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
     }
@@ -300,6 +341,11 @@ STORAGES = {
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Assessment question media is embedded as a data URL in the JSON save request.
+# Keep requests large enough for a few small audio/video clips while the API
+# enforces a per-file limit.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # Custom user model
 AUTH_USER_MODEL = 'accounts.User'
