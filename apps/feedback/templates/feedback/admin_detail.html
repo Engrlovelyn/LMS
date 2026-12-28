@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Feedback Report #{{ report.pk }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Feedback Report #{{ report.pk }}</h1>
+    <p class="page-sub">Review the report and update its status.</p>
+  </div>
+  <a class="btn btn-outline" href="{% url 'feedback:admin_list' %}">
+    <i class="fa-solid fa-arrow-left"></i> Back to Inbox
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">Report details</div>
+    <span class="feedback-status-label feedback-status-{{ report.status }}">{{ report.get_status_display }}</span>
+  </div>
+  <div class="card-body">
+    <dl class="feedback-report-meta">
+      <div><dt>Date</dt><dd>{{ report.submitted_at|date:"M j, Y, g:i a" }}</dd></div>
+      <div><dt>User</dt><dd>{{ report.submitted_by.get_full_name|default:report.submitted_by.email|default:"Deleted user" }}</dd></div>
+      <div><dt>Type</dt><dd>{{ report.get_category_display|default:"Uncategorized" }}</dd></div>
+      <div>
+        <dt>Page</dt>
+        <dd>{% if report.page_url %}<a href="{{ report.page_url }}" target="_blank" rel="noopener">{{ report.page_url }}</a>{% else %}—{% endif %}</dd>
+      </div>
+    </dl>
+
+    <h2 class="feedback-report-heading">User feedback</h2>
+    <div class="feedback-report-description">{{ report.description }}</div>
+
+    <h2 class="feedback-report-heading">Attachment</h2>
+    {% if report.screenshot %}
+    <div class="feedback-report-image">
+      <a href="{% url 'feedback:image' report.pk %}" target="_blank" rel="noopener" aria-label="Preview attached image">
+        <img src="{% url 'feedback:image' report.pk %}" alt="Feedback attachment">
+      </a>
+      <a class="btn btn-outline btn-sm" href="{% url 'feedback:download' report.pk %}">
+        <i class="fa-solid fa-download"></i> Download image
+      </a>
+    </div>
+    {% else %}
+    <p>No image attached.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:18px;">
+  <div class="card-header"><div class="card-title">Update status</div></div>
+  <div class="card-body">
+    <form method="post" action="{% url 'feedback:update_status' report.pk %}" style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;">
+      {% csrf_token %}
+      <div>
+        <label for="feedbackReportStatus">Status</label>
+        <select class="feedback-report-status-control" id="feedbackReportStatus" name="status" required>
+          {% for value, label in status_form.fields.status.choices %}
+          <option value="{{ value }}"{% if report.status == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit"><i class="fa-solid fa-check"></i> Save status</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

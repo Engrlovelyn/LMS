@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Feedback Inbox{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Feedback Inbox</h1>
+    <p class="page-sub">Review user reports and track whether each one is done.</p>
+  </div>
+  <a class="btn btn-outline" href="{% url 'dashboards:ict' %}">
+    <i class="fa-solid fa-arrow-left"></i> System Admin
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="fa-solid fa-comments"></i> User Feedback</div>
+    <span>{{ page.paginator.count }} report{{ page.paginator.count|pluralize }}</span>
+  </div>
+  {% if page.object_list %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Date</th><th>User</th><th>Type</th><th>Status</th><th>Action</th></tr>
+      </thead>
+      <tbody>
+        {% for report in page.object_list %}
+        <tr>
+          <td>{{ report.submitted_at|date:"M j, Y, g:i a" }}</td>
+          <td>{{ report.submitted_by.get_full_name|default:report.submitted_by.email|default:"Deleted user" }}</td>
+          <td>{{ report.get_category_display|default:"Uncategorized" }}</td>
+          <td>
+            <span class="feedback-status-label feedback-status-{{ report.status }}">{{ report.get_status_display }}</span>
+          </td>
+          <td>
+            <a class="btn btn-outline btn-sm" href="{% url 'feedback:detail' report.pk %}">
+              <i class="fa-solid fa-eye"></i> View
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body">
+    <div class="empty-state">
+      <i class="fa-solid fa-comment-dots"></i>
+      <p>No feedback has been submitted yet.</p>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if page.has_other_pages %}
+<nav aria-label="Feedback pages" style="display:flex;justify-content:center;gap:12px;margin-top:18px;">
+  {% if page.has_previous %}<a class="btn btn-outline btn-sm" href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  <span style="padding:8px 0;">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn btn-outline btn-sm" href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

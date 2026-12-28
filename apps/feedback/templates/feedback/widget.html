@@ -1,0 +1,48 @@
+{% load static %}
+{% if user.is_authenticated %}
+<button type="button" class="feedback-trigger" id="feedbackOpen" data-user-id="{{ user.pk }}" aria-label="Share feedback. Drag to reposition; use arrow keys while focused to move." title="Drag to move; click to share feedback.">
+  <i class="fa-solid fa-comment-dots" aria-hidden="true"></i><span>Feedback</span>
+</button>
+<div class="feedback-overlay" id="feedbackOverlay" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle" hidden>
+  <section class="feedback-panel">
+    <div class="feedback-panel-header">
+      <h2 id="feedbackTitle">How is your experience?</h2>
+      <button type="button" class="feedback-close" data-feedback-close aria-label="Close feedback form"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <form id="feedbackForm" action="{% url 'feedback:submit' %}" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="feedback-panel-body">
+        <p class="feedback-intro">Tell us what is working well, what we can improve, or if something went wrong.</p>
+        <div class="feedback-field">
+          <label for="feedbackCategory">Feedback type</label>
+          <select id="feedbackCategory" name="category" required>
+            <option value="" selected disabled>Choose a type</option>
+            <option value="recommendation">Recommendation</option>
+            <option value="request">Request</option>
+            <option value="issue">Issue</option>
+          </select>
+        </div>
+        <div class="feedback-field">
+          <label for="feedbackDescription">Your feedback</label>
+          <textarea id="feedbackDescription" name="description" maxlength="5000" required placeholder="Share your experience or describe the issue."></textarea>
+        </div>
+        <div class="feedback-field">
+          <label for="feedbackScreenshot">Attach a picture (optional)</label>
+          <input type="file" id="feedbackScreenshot" name="screenshot" accept="image/*">
+          <div class="feedback-help">Image files only, up to 5 MB. You can also drag a picture here or paste a screenshot with Ctrl+V.</div>
+          <img class="feedback-preview" id="feedbackPreview" alt="Selected image preview">
+        </div>
+        <input type="hidden" id="feedbackPageUrl" name="page_url">
+        <p class="feedback-status" id="feedbackStatus" aria-live="polite"></p>
+      </div>
+      <div class="feedback-panel-footer">
+        <button type="button" class="btn btn-outline" data-feedback-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="feedbackSubmit"><i class="fa-solid fa-paper-plane"></i> Send Feedback</button>
+      </div>
+    </form>
+  </section>
+</div>
+<script src="{% static 'js/feedback.js' %}?v=3"></script>
+<link rel="stylesheet" href="{% static 'css/file_uploads.css' %}?v=1">
+<script src="{% static 'js/file_uploads.js' %}?v=1"></script>
+{% endif %}
