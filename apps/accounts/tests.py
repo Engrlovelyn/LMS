@@ -3,11 +3,97 @@ from unittest import mock
 
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.academic_structure.models import AcademicYear
 
-from .models import EmailVerificationToken, User
+from .models import EmailVerificationToken, LoginSession, User
 from .views import _send_verification_email
+from .forms import parse_csv_rows, parse_student_import_rows
+
+
+class DeviceLogsPageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="device-logs@test.local", password="TempPass123!",
+            status=User.Status.ACTIVE,
+        )
+        self.client.force_login(self.user)
+
+    def test_page_shows_only_the_signed_in_users_sessions_in_current_layout(self):
+        current = LoginSession.objects.create(
+            user=self.user, device_info="Current browser", ip_address="127.0.0.1",
+            session_key="current-device-session", is_current=True,
+        )
+        other_user = User.objects.create_user(
+            email="other-device@test.local", password="TempPass123!",
+            status=User.Status.ACTIVE,
+        )
+        LoginSession.objects.create(
+            user=other_user, device_info="Private other browser", session_key="other-user-session",
+        )
+
+        response = self.client.get(reverse("accounts:my_sessions"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Current browser")
+        self.assertContains(response, "Current")
+        self.assertContains(response, "device-logs-page")
+        self.assertContains(response, "mobile.css")
+        self.assertNotContains(response, "Private other browser")
+        self.assertContains(response, reverse("accounts:change_password"))
+        self.assertTrue(LoginSession.objects.filter(pk=current.pk).exists())
+
+    def test_revoke_action_removes_only_the_selected_users_session(self):
+        target = LoginSession.objects.create(
+            user=self.user, device_info="Old browser", session_key="old-browser-session",
+            is_current=False,
+        )
+
+        response = self.client.post(reverse("accounts:revoke_session", args=[target.pk]))
+
+        self.assertRedirects(response, reverse("accounts:my_sessions"))
+        self.assertFalse(LoginSession.objects.filter(pk=target.pk).exists())
+
+
+class BulkCsvParserTests(TestCase):
+    def test_normalizes_headers_and_skips_blank_rows(self):
+        upload = SimpleUploadedFile(
+            "students.csv",
+            b"LRN,First Name,Last Name\n123456789012,Ana,Reyes\n,,\n",
+            content_type="text/csv",
+        )
+        rows = parse_csv_rows(upload)
+        self.assertEqual(
+            rows,
+            [{"lrn": "123456789012", "first_name": "Ana", "last_name": "Reyes"}],
+        )
+
+    def test_rejects_non_csv_and_oversized_files(self):
+        excel = SimpleUploadedFile("students.xlsx", b"x", content_type="application/vnd.ms-excel")
+        oversized = SimpleUploadedFile("students.csv", b"x" * (10 * 1024 * 1024 + 1), content_type="text/csv")
+        self.assertIsNone(parse_csv_rows(excel))
+        self.assertIsNone(parse_csv_rows(oversized))
+
+    def test_parses_xlsx_student_rows(self):
+        from io import BytesIO
+        from openpyxl import Workbook
+
+        stream = BytesIO()
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["LRN", "First Name", "Last Name", "Email"])
+        sheet.append(["123456789012", "Ana", "Reyes", "ana@example.com"])
+        workbook.save(stream)
+        upload = SimpleUploadedFile(
+            "students.xlsx",
+            stream.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertEqual(
+            parse_student_import_rows(upload),
+            [{"lrn": "123456789012", "first_name": "Ana", "last_name": "Reyes", "email": "ana@example.com"}],
+        )
 
 
 class VerificationEmailResultTests(TestCase):

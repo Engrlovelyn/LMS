@@ -46,7 +46,9 @@ class ClassAnnouncementForm(forms.ModelForm):
         if user is not None:
             from apps.virtual_classrooms.models import VirtualClassroom
 
-            queryset = VirtualClassroom.objects.all()
+            queryset = VirtualClassroom.objects.filter(
+                status=VirtualClassroom.STATUS_ACTIVE
+            )
             if not user.is_superuser and not user.groups.filter(name__in=["registrar", "assistant_principal", "system_admin", "principal", "elementary_principal"]).exists():
                 queryset = queryset.filter(teacher=user)
             self.fields["virtual_classroom"].queryset = queryset

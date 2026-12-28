@@ -244,7 +244,7 @@ class Command(BaseCommand):
             },
         )
         if created:
-            user.set_password(default_password_for(prof.first_name))
+            user.set_password(default_password_for(first_name))
             user.save(update_fields=["password"])
             context["stats"]["teachers"] += 1
 
@@ -315,16 +315,31 @@ class Command(BaseCommand):
         if context["dry_run"]:
             context["stats"]["classrooms"] += 1
             return
-        classroom, created = VirtualClassroom.objects.get_or_create(
+        classroom = VirtualClassroom.objects.filter(
             academic_year=academic_year,
             section=section,
             subject=subject,
-            grading_period="",
-            defaults={
-                "teacher": pick_section_teacher(section, preferred=adviser),
-                "status": VirtualClassroom.STATUS_ACTIVE,
-            },
-        )
+            status=VirtualClassroom.STATUS_ACTIVE,
+        ).first()
+        created = classroom is None
+        if created:
+            classroom = VirtualClassroom.objects.filter(
+                academic_year=academic_year,
+                section=section,
+                subject=subject,
+            ).order_by("pk").first()
+        if classroom is None:
+            classroom = VirtualClassroom.objects.create(
+                academic_year=academic_year,
+                section=section,
+                subject=subject,
+                grading_period="",
+                teacher=pick_section_teacher(section, preferred=adviser),
+                status=VirtualClassroom.STATUS_ACTIVE,
+            )
+        else:
+            classroom.status = VirtualClassroom.STATUS_ACTIVE
+            classroom.save(update_fields=["status"])
         if created:
             context["stats"]["classrooms"] += 1
         # Safe to call on existing classrooms - it is idempotent - and needed to

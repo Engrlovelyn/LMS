@@ -140,11 +140,15 @@ def enroll_students(request, pk):
 
 @perm_required("archive_student_from_class")
 def remove_student(request, pk, enrollment_pk):
+    classroom = get_object_or_404(VirtualClassroom, pk=pk)
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        messages.error(request, "Archived classrooms are read-only.")
+        return redirect(reverse("enrollment:classroom_enrollment_detail", args=[classroom.pk]))
     if request.method == "POST":
         enrollment = get_object_or_404(
             VirtualClassroomEnrollment,
             pk=enrollment_pk,
-            virtual_classroom_id=pk,
+            virtual_classroom=classroom,
         )
         enrollment.status = VirtualClassroomEnrollment.STATUS_REMOVED
         enrollment.removed_at = timezone.now()

@@ -219,6 +219,8 @@ def class_announcement_add(request, vc_pk=None):
         locked = get_object_or_404(VirtualClassroom, pk=vc_pk)
         if locked not in _classrooms_for_user(request.user):
             return HttpResponseForbidden("You do not have permission to post in this classroom.")
+        if locked.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
     form = ClassAnnouncementForm(
         request.POST or None,
         request.FILES or None,
@@ -233,6 +235,8 @@ def class_announcement_add(request, vc_pk=None):
         announcement = form.save(commit=False)
         if locked is not None:
             announcement.virtual_classroom = locked
+        if announcement.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
         announcement.posted_by = request.user
         announcement.save()
         try:
@@ -265,6 +269,8 @@ def class_announcement_update(request, pk):
     announcement = get_object_or_404(ClassAnnouncement, pk=pk)
     if announcement.virtual_classroom not in _classrooms_for_user(request.user):
         return HttpResponseForbidden("You do not have permission to edit this announcement.")
+    if announcement.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     form = ClassAnnouncementForm(request.POST or None, request.FILES or None, instance=announcement, user=request.user)
     if request.method == "POST" and form.is_valid():
         form.save()
@@ -289,6 +295,8 @@ def class_announcement_archive(request, pk):
         announcement = get_object_or_404(ClassAnnouncement, pk=pk)
         if announcement.virtual_classroom not in _classrooms_for_user(request.user):
             return HttpResponseForbidden("You do not have permission to archive this announcement.")
+        if announcement.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
         announcement.status = ClassAnnouncement.STATUS_ARCHIVED
         announcement.save()
         messages.success(request, "Class announcement archived.")
@@ -394,6 +402,8 @@ def group_message_thread(request, vc_pk):
     classroom = get_object_or_404(VirtualClassroom, pk=vc_pk)
     if classroom not in _classrooms_for_user(request.user):
         return HttpResponseForbidden("You do not have permission to access this page.")
+    if request.method == "POST" and classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
 
     form = GroupMessageForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
@@ -420,6 +430,7 @@ def group_message_thread(request, vc_pk):
             "classroom": classroom,
             "messages": messages_qs,
             "form": form,
+            "is_read_only": classroom.status != VirtualClassroom.STATUS_ACTIVE,
         },
     )
 
@@ -579,6 +590,11 @@ def notification_summary(request):
     except (TypeError, ValueError):
         limit = 20
     limit = max(1, min(limit, 100))
+    try:
+        notif_service.notify_upcoming_class_schedules()
+    except Exception:
+        # Notification generation must never break the caller's bell feed.
+        pass
     qs = _notifications_for(request.user)
     unread_count = qs.filter(is_read=False).count()
     items = [_serialize_notification(n, user=request.user) for n in qs[:limit]]

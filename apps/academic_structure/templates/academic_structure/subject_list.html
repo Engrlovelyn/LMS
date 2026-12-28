@@ -46,7 +46,7 @@
         {% for sub in subjects %}
         <tr>
           <td>{{ sub.name }}</td>
-          <td>Grade {{ sub.grade_level }}</td>
+          <td>{{ sub.get_grade_level_display }}</td>
           <td>{{ sub.get_subject_type_display }}</td>
           <td>{{ sub.grading_period|default:"—" }}</td>
           <td>{{ sub.academic_year.label }}</td>

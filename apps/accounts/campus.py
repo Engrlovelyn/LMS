@@ -1,10 +1,8 @@
-"""Campus scope: which half of the school a principal's dashboard represents.
+"""Campus scope: which grades a principal's dashboard represents.
 
-The school runs a Junior/High School campus and an Elementary campus. Both are
-served by the same dashboards and the same templates -- what differs is the data
-each principal is allowed to see. The Elementary Principal must not be able to
-read high-school grade books or post an announcement the high-school side then
-reads, and vice versa.
+SVI has one Principal role covering the entire school. The legacy
+``elementary_principal`` role remains campus-scoped for any existing account
+that still uses it.
 
 Scope is derived from the role codes a user holds rather than stored on the
 user, so it cannot drift out of sync with the role assignment:
@@ -13,7 +11,7 @@ user, so it cannot drift out of sync with the role assignment:
 Role code                    Campus scope
 ===========================  =========================================
 ``elementary_principal``     Elementary
-``principal``                High School
+``principal``                Whole School
 ``assistant_principal``      High School (unless also Elementary)
 ``system_admin``             Whole School
 everything else              Whole School
@@ -23,7 +21,7 @@ Because scope is per-role rather than per-user, one person can legitimately
 hold both principal roles and see both campuses; the grade-band predicates below
 union the bands rather than picking one.
 
-Grade bands follow the usual Philippine K-12 split: Elementary is Grades 1-6,
+Grade bands follow the usual Philippine K-12 split: Elementary is Kindergarten-6,
 Junior High School is Grades 7-10 and Senior High School is Grades 11-12, both
 of which sit inside the High School campus here.
 """
@@ -46,7 +44,7 @@ CAMPUS_LABELS = {
     WHOLE_SCHOOL: "Whole School",
 }
 
-ELEMENTARY_GRADE_MIN = 1
+ELEMENTARY_GRADE_MIN = 0
 ELEMENTARY_GRADE_MAX = 6
 HIGH_SCHOOL_GRADE_MIN = 7
 HIGH_SCHOOL_GRADE_MAX = 12
@@ -55,10 +53,12 @@ HIGH_SCHOOL_GRADE_MAX = 12
 # campus-bound and see everything.
 ROLE_CAMPUS = {
     "elementary_principal": ELEMENTARY,
-    "principal": HIGH_SCHOOL,
+    "principal": WHOLE_SCHOOL,
     # An Assistant Principal is scoped by whichever principal role they sit
     # under; resolved in `campus_scopes_for` rather than fixed here.
     "assistant_principal": HIGH_SCHOOL,
+    "system_admin": WHOLE_SCHOOL,
+    "quality_audit": WHOLE_SCHOOL,
 }
 
 
@@ -81,14 +81,24 @@ def grade_bands_for(scopes):
 
 
 def role_codes_for(user):
-    """Persistent role codes for a user, or [] for an anonymous one."""
+    """Role codes for a user, including legacy Django group assignments.
+
+    The dashboard header and access checks accept both persistent
+    ``RoleAssignment`` rows and Django role groups. Campus filtering must use
+    the same sources; otherwise a group-only principal is labelled correctly
+    but accidentally receives whole-school data.
+    """
     if not user or not getattr(user, "is_authenticated", False):
         return []
-    return list(
+    codes = set(
         user.role_assignments.all()
         .values_list("role__code", flat=True)
-        .distinct()
     )
+    codes.update(
+        user.groups.filter(name__in=ROLE_CAMPUS)
+        .values_list("name", flat=True)
+    )
+    return list(codes)
 
 
 def campus_scopes_for(user):
@@ -298,6 +308,8 @@ def readable_audiences(user):
         if code in ROLE_CAMPUS
     }
     if campus_codes:
+        if WHOLE_SCHOOL in campus_codes:
+            return {WHOLE_SCHOOL, ELEMENTARY, HIGH_SCHOOL}
         return {WHOLE_SCHOOL} | campus_codes
 
     # Not a campus-bound role: infer the campus from the classrooms. A role

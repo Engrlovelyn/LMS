@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – Principal Dashboard</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}">
@@ -15,7 +16,7 @@
      a bare "TASS.page = '...'" throws ReferenceError (TASS undefined), which
      aborts the rest of that block and blanks the view. -->
 <script src="{% static 'js/empty_state.js' %}"></script>
-<script src="{% static 'js/demographics.js' %}"></script>
+<script src="{% static 'js/demographics.js' %}?v=2"></script>
 <script src="{% static 'js/chart.umd.min.js' %}"></script>
 <script src="{% static 'js/document_preview.bundle.js' %}"></script>
 <style>
@@ -80,10 +81,10 @@ header { position:fixed; top:0; left:0; right:0; z-index:200; height:var(--heade
 /* SIDEBAR */
 .sidebar { position:fixed; top:var(--header-h); left:0; bottom:0; width:var(--sidebar-collapsed); background:var(--sidebar-bg); z-index:150; display:flex; flex-direction:column; overflow:hidden; transition:width var(--transition),box-shadow var(--transition),background var(--transition); border-right:1px solid rgba(255,255,255,0.06); }
 .sidebar:hover, body.sidebar-expanded .sidebar { width:var(--sidebar-w); box-shadow:4px 0 32px rgba(17,17,17,0.4); }
-.sidebar-inner { flex:1; padding:12px 8px; display:flex; flex-direction:column; gap:2px; overflow-y:auto; overflow-x:hidden; }
+.sidebar-inner { flex:1; padding:8px 8px; display:flex; flex-direction:column; gap:1px; overflow-y:auto; overflow-x:hidden; }
 .sidebar-section-label { font-size:9.5px; font-weight:700; letter-spacing:1.2px; color:rgba(255,255,255,0.3); text-transform:uppercase; padding:10px 10px 5px; white-space:nowrap; opacity:0; transition:opacity 0.15s; }
 .sidebar:hover .sidebar-section-label, body.sidebar-expanded .sidebar .sidebar-section-label { opacity:1; transition-delay:0.07s; }
-.nav-item { display:flex; align-items:center; gap:0; padding:5px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; text-decoration:none; }
+.nav-item { display:flex; align-items:center; gap:0; padding:6px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; text-decoration:none; }
 .nav-item-icon { width:var(--sidebar-collapsed); min-width:var(--sidebar-collapsed); display:flex; align-items:center; justify-content:center; font-size:15.5px; flex-shrink:0; transition:color .18s; }
 .nav-item-label { opacity:0; transition:opacity 0.15s; padding-right:12px; }
 .sidebar:hover .nav-item-label, body.sidebar-expanded .sidebar .nav-item-label { opacity:1; transition-delay:0.07s; }
@@ -110,6 +111,13 @@ body.sidebar-expanded .main { margin-left:var(--sidebar-w); }
 
 /* PAGE HEADER */
 .page-header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:24px; flex-wrap:wrap; gap:14px; }
+.teacher-search-control{display:flex;align-items:center;gap:6px;width:min(310px,calc(100vw - 48px));}
+.teacher-search-control input{min-width:0;flex:1 1 auto;}
+.teacher-search-control .btn{height:40px;min-width:42px;padding:0 12px;justify-content:center;border-radius:10px;color:var(--blue);}
+.classroom-filter-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.classroom-search-control{display:flex;align-items:center;gap:6px;width:min(310px,calc(100vw - 48px));}
+.classroom-search-control input{min-width:0;flex:1 1 auto;}
+.classroom-search-control .btn{height:40px;min-width:42px;padding:0 12px;justify-content:center;border-radius:10px;color:var(--blue);}
 .page-title { font-family:'Fraunces',serif; font-size:23px; font-weight:600; color:var(--navy); }
 [data-theme="dark"] .page-title { color:#d0dce8; }
 .page-sub { font-size:12.5px; color:var(--text-muted); margin-top:3px; }
@@ -410,6 +418,12 @@ body.sidebar-expanded .main { margin-left:var(--sidebar-w); }
 .repository-item .repo-main{display:flex;gap:12px;align-items:center;flex:1;min-width:200px}
 .repository-item .repo-body{flex:1;min-width:0}
 .repository-item .repo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.resource-folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.resource-folder{display:flex;align-items:center;gap:14px;min-height:92px;padding:16px;border:1px solid var(--card-border);border-radius:14px;background:var(--card-bg);color:var(--navy);text-align:left;cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s;width:100%}
+.resource-folder:hover{transform:translateY(-2px);border-color:var(--blue);box-shadow:0 8px 20px rgba(30,95,175,.10)}
+.resource-folder-icon{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:12px;background:var(--accent);color:var(--blue);font-size:20px}
+.resource-folder-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}.resource-folder-name{font-weight:700;overflow-wrap:anywhere}.resource-folder-count{font-size:11px;color:var(--text-muted)}.resource-folder-arrow{color:var(--text-muted)}
+.resource-library-heading{display:flex;align-items:center;gap:12px;margin:2px 0 16px;flex-wrap:wrap}.resource-library-heading h3{margin:0;font-size:17px;color:var(--navy)}
 @media(max-width:600px){
   .repository-item{gap:10px}
   .repository-item .repo-main{min-width:100%}
@@ -727,12 +741,16 @@ html,body{ width:100%; overflow-x:hidden; }
 .nav-item.active i, .nav-item.active .nav-item-icon{ color:#fbbf24 !important; }
 .sidebar-label, .sidebar-section{ display:none !important; }
 
+/* Match the organized, hover-expanded System Admin sidebar. */
+.sidebar:hover .sidebar-label, body.sidebar-expanded .sidebar .sidebar-label, .sidebar.mobile-open .sidebar-label{display:block !important;padding:12px 12px 5px;margin-top:5px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:1.1px;line-height:1.2;white-space:nowrap;}
+.sidebar:hover .sidebar-label:first-of-type, body.sidebar-expanded .sidebar .sidebar-label:first-of-type, .sidebar.mobile-open .sidebar-label:first-of-type{border-top:0;margin-top:0;}
 /* ---- shared alias tokens ---- */
 :root {
   --gold: #c9a84c;
 }
 </style>
 
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=5">
 </head>
 <body>
 {{ dashboard_json|json_script:"principal-backend-data" }}<script>window.__TASS_REAL__ = true;</script>
@@ -767,6 +785,7 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label }}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="openProfile();closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     <button class="profile-menu-item" onclick="window.location.href='/accounts/sessions/'"><i class="fa-solid fa-laptop" style="width:16px"></i> Device Logs</button>
     <button class="profile-menu-item" onclick="showView('settings');closeAllPanels()"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</button>
@@ -784,11 +803,11 @@ html,body{ width:100%; overflow-x:hidden; }
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-inner">
     
-    <div class="sidebar-label">Main</div>
+    <div class="sidebar-label">Overview</div>
     <a class="nav-item active" href="{{ principal_dashboard_url }}" onclick="showView('dashboard')"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></a>
     <button class="nav-item" onclick="openProfile();closeAllPanels()"><div class="nav-item-icon"><i class="fa-solid fa-user"></i></div><span class="nav-item-label">Profile</span></button>
     
-    <div class="sidebar-label">People</div>
+    <div class="sidebar-label">People &amp; Classes</div>
     {% if perms.accounts.view_employee_account %}
     <a class="nav-item" href="{{ principal_dashboard_url }}teachers/" onclick="showView('teachers')"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard-user"></i></div><span class="nav-item-label">Teacher Activity</span></a>
     {% endif %}
@@ -808,7 +827,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <a class="nav-item" href="{{ principal_dashboard_url }}staffdemographics/" onclick="showView('staffdemographics')"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard-user"></i></div><span class="nav-item-label">Staff Demographics</span></a>
     {% endif %}
     
-    <div class="sidebar-label">Academic</div>
+    <div class="sidebar-label">Academic Setup</div>
     {% if perms.academic_structure.view_section_custom %}
     <a class="nav-item" href="{{ principal_dashboard_url }}sections/" onclick="showView('sections')"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Sections</span></a>
     {% endif %}
@@ -816,6 +835,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <a class="nav-item" href="{{ principal_dashboard_url }}subjects/" onclick="showView('subjects')"><div class="nav-item-icon"><i class="fa-solid fa-book"></i></div><span class="nav-item-label">Subjects</span></a>
     {% endif %}
     {% if not is_quality_audit %}
+    <div class="sidebar-label">Classes &amp; Learning</div>
     {% if perms.teaching_learning.view_download_learning_resource or perms.teaching_learning.access_subject_level_repository %}
     <a class="nav-item" href="{{ principal_dashboard_url }}materials/" onclick="showView('materials')"><div class="nav-item-icon"><i class="fa-solid fa-folder-open"></i></div><span class="nav-item-label">Material Repository</span></a>
     {% endif %}
@@ -827,7 +847,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <a class="nav-item" href="{{ principal_dashboard_url }}performance/" onclick="showView('performance')"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Student Performance</span></a>
     {% endif %}
     
-    <div class="sidebar-label">Insights</div>
+    <div class="sidebar-label">Reports</div>
     {% if perms.attendance.view_attendance_records %}
     <a class="nav-item" href="{{ principal_dashboard_url }}attendance/" onclick="showView('attendance')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-check"></i></div><span class="nav-item-label">Attendance Overview</span></a>
     {% endif %}
@@ -835,7 +855,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <a class="nav-item" href="{{ principal_dashboard_url }}reports/" onclick="showView('reports')"><div class="nav-item-icon"><i class="fa-solid fa-chart-line"></i></div><span class="nav-item-label">Analytics &amp; Reports</span></a>
     {% endif %}
     
-    <div class="sidebar-label">Activity</div>
+    <div class="sidebar-label">Communication &amp; Activity</div>
     {% if perms.analytics.monitor_student_activity_logs %}
     <a class="nav-item" href="{{ principal_dashboard_url }}activitylog/" onclick="showView('activitylog')"><div class="nav-item-icon"><i class="fa-solid fa-clock-rotate-left"></i></div><span class="nav-item-label">Activity Log</span></a>
     {% endif %}
@@ -924,6 +944,21 @@ html,body{ width:100%; overflow-x:hidden; }
           <div class="card-body"><div class="chart-wrap"><canvas id="dashUploadsChart"></canvas></div></div>
         </div>
       </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header"><div class="card-title"><i class="fa-solid fa-list-check" style="color:var(--blue);margin-right:8px;"></i>School-Year Action Center</div><span class="view-only-tag"><i class="fa-solid fa-eye"></i> Current filter and campus scope</span></div>
+        <div class="card-body">
+          <div class="stats-grid" id="principalInsightSummary"></div>
+          <div class="grid-2" style="margin-top:16px;">
+            <section class="card"><div class="card-header"><div class="card-title">Year-over-Year Snapshot</div></div><div class="card-body" id="principalInsightYears"></div></section>
+            <section class="card"><div class="card-header"><div class="card-title">Enrollment &amp; Class Readiness</div></div><div class="card-body" id="principalInsightReadiness"></div></section>
+            <section class="card"><div class="card-header"><div class="card-title">Attendance Follow-up</div></div><div class="card-body" id="principalInsightAttendance"></div></section>
+            <section class="card"><div class="card-header"><div class="card-title">Students Needing Support</div></div><div class="card-body" id="principalInsightStudents"></div></section>
+            <section class="card"><div class="card-header"><div class="card-title">Assessment Follow-through</div></div><div class="card-body" id="principalInsightAssessments"></div></section>
+            <section class="card"><div class="card-header"><div class="card-title">Teacher &amp; Grade Follow-up</div></div><div class="card-body" id="principalInsightTeacher"></div></section>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- ══ STUDENT PERFORMANCE VIEW ══ -->
@@ -998,9 +1033,12 @@ html,body{ width:100%; overflow-x:hidden; }
         <div><div class="page-title">Teacher Activity</div><div class="page-sub">Monitor posting frequency, uploads, and assessments per teacher</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
           <select class="form-control" style="width:160px;max-width:100%;" id="teacherPeriodSelect" onchange="applyTeacherPeriod(this.value)">
-            <option>This Week</option><option>This Month</option><option>This Grading Period</option>
+            <option value="week" selected>This Week</option><option value="month">This Month</option><option value="all">This School Year</option>
           </select>
-          <span class="view-only-tag"><i class="fa-solid fa-eye"></i> View Only</span>
+          <div class="teacher-search-control">
+            <input class="form-control" id="teacherSearchInput" type="search" placeholder="Search teachers or subjects" aria-label="Search teachers or subjects" onkeydown="if(event.key==='Enter'){event.preventDefault();applyTeacherSearch();}">
+            <button class="btn btn-outline" type="button" aria-label="Search teachers" title="Search teachers" onclick="applyTeacherSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
+          </div>
         </div>
       </div>
 
@@ -1102,9 +1140,15 @@ html,body{ width:100%; overflow-x:hidden; }
     <div class="view" id="view-classes">
       <div class="page-header">
         <div><div class="page-title">Virtual Classrooms</div><div class="page-sub">School-wide Virtual Classroom overview — view only</div></div>
-        <select class="form-control" style="width:180px;" id="classTeacherFilter" onchange="filterClassesByTeacher(this.value)">
-          <option value="all">All Teachers</option>
-        </select>
+        <div class="classroom-filter-controls">
+          <select class="form-control" style="width:180px;max-width:100%;" id="classTeacherFilter" onchange="filterClassesByTeacher(this.value)" aria-label="Filter classrooms by teacher">
+            <option value="all">All Teachers</option>
+          </select>
+          <div class="classroom-search-control">
+            <input class="form-control" id="classroomSearchInput" type="search" placeholder="Search classrooms" aria-label="Search classrooms, sections, or teachers" onkeydown="if(event.key==='Enter'){event.preventDefault();applyClassroomSearch();}">
+            <button class="btn btn-outline" type="button" aria-label="Search classrooms" title="Search classrooms" onclick="applyClassroomSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
+          </div>
+        </div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;" id="classesGrid">
         <!-- populated by JS -->
@@ -1123,8 +1167,7 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="card">
         <div class="card-body">
           <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-            <select class="form-control" id="repoGradePage" style="width:130px;max-width:100%;" onchange="renderMaterials()"><option value="">All Grades</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
-            <select class="form-control" id="repoSubjectPage" style="width:170px;max-width:100%;" onchange="renderMaterials()"><option value="">All Subjects</option></select>
+            <select class="form-control" id="repoGradePage" style="width:130px;max-width:100%;" onchange="renderMaterials()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
             <select class="form-control" id="repoTypePage" style="width:150px;max-width:100%;" onchange="renderMaterials()">
               <option value="all">All Types</option><option value="pdf">PDF</option><option value="ppt">Presentation</option><option value="doc">Word Doc</option><option value="vid">Video</option><option value="img">Image</option><option value="aud">Audio</option><option value="lnk">Link</option>
             </select>
@@ -1140,7 +1183,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <!-- ══ ASSESSMENT REPOSITORY VIEW ══ -->
     <div class="view" id="view-assessments">
       <div class="page-header">
-        <div><div class="page-title">Assessment Repository</div><div class="page-sub">Every assessment released school-wide with its submission and score summary — browse and preview</div></div>
+        <div><div class="page-title">Assessment Repository</div><div class="page-sub">Browse assessments shared by teachers, organized by subject. Preview details and download attachments.</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span class="view-only-tag" style="font-size:12px;margin-left:0;"><i class="fa-solid fa-eye"></i> View Only</span>
         </div>
@@ -1148,9 +1191,8 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="card">
         <div class="card-body">
           <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-            <select class="form-control" id="assessRepoGradePage" style="width:130px;max-width:100%;" onchange="renderAssessments()"><option value="">All Grades</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+            <select class="form-control" id="assessRepoGradePage" style="width:130px;max-width:100%;" onchange="renderAssessments()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
             <select class="form-control" id="assessRepoTypePage" style="width:170px;max-width:100%;" onchange="renderAssessments()"><option value="">All Types</option></select>
-            <select class="form-control" id="assessRepoStatusPage" style="width:140px;max-width:100%;" onchange="renderAssessments()"><option value="">All Status</option><option>Graded</option><option>Pending</option></select>
             <input class="form-control" id="assessRepoSearchPage" placeholder="Search assessment..." style="flex:1;min-width:220px" oninput="renderAssessments()">
             <button class="btn btn-outline" onclick="downloadRepoAssessmentReport()"><i class="fa-solid fa-file-export"></i> Export List</button>
           </div>
@@ -1289,12 +1331,12 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="card">
         <div class="card-header">
           <div class="card-title"><i class="fa-solid fa-users-viewfinder" style="color:var(--blue)"></i> Staff List</div>
-          <input class="form-control" id="sdmSearch" placeholder="Search name, employee no..." style="width:220px;" oninput="TASS.demo.render({prefix:'sdm', rows: window.__prinStaffDemo || []})">
+          <input class="form-control" id="sdmSearch" placeholder="Search name or role..." style="width:220px;" oninput="TASS.demo.render({prefix:'sdm', rows: window.__prinStaffDemo || [], showCode:false})">
         </div>
         <div class="card-body" style="padding:8px 16px 12px;overflow-x:auto;">
           <table class="student-table">
-            <thead><tr><th>Name</th><th>Employee No.</th><th style="text-align:center;">Age</th><th>Role</th><th style="text-align:center;">Gender</th></tr></thead>
-            <tbody id="sdmTable"><tr class="tass-empty-row"><td colspan="5" style="text-align:center;padding:24px 12px;color:var(--text-muted);">No data yet.</td></tr></tbody>
+            <thead><tr><th>Name</th><th style="text-align:center;">Age</th><th>Role</th><th style="text-align:center;">Gender</th></tr></thead>
+            <tbody id="sdmTable"><tr class="tass-empty-row"><td colspan="4" style="text-align:center;padding:24px 12px;color:var(--text-muted);">No data yet.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -1560,11 +1602,11 @@ let annComposerMode = 'create';
 let annEditingId = null;
 let currentAnnTab = 'active';
 
-// ── CAMPUS SCOPE (Elementary vs. High School Principal) ──
+// ── PRINCIPAL SCHOOL SCOPE ──
 // Read from the backend dashboard payload (`dashboard_json.campus`), which
 // `principal_context` builds from the signed-in user's role assignments. A
-// High School Principal gets {code:'high_school'}, the Elementary Principal
-// {code:'elementary'}; a Whole School user gets {code:'whole_school'}.
+// SVI's Principal gets {code:'whole_school'}; legacy scoped accounts retain
+// their scope from the backend payload.
 function principalCampus() {
   return window.__prinCampus || {
     code: 'whole_school',
@@ -1798,14 +1840,24 @@ function renderDashTeacherList() {
 }
 
 function renderTeacherList() {
-  const mult = window._tMult || 1;
   const container = document.getElementById('allTeacherList');
   if (!teacherData.length) {
     container.innerHTML = `<div style="text-align:center;padding:32px 16px;color:var(--text-muted);font-size:13px;"><i class="fa-solid fa-inbox" style="font-size:28px;margin-bottom:10px;display:block;opacity:.5;"></i>No data yet.</div>`;
     return;
   }
   const surname = function (t) { var name = String(t.name || '').trim(); if (name.indexOf(',') >= 0) return name.split(',')[0].trim(); var parts = name.split(/\s+/); return parts.length ? parts[parts.length - 1] : ''; };
-  container.innerHTML = teacherData.slice().sort(function (a,b) { return surname(a).localeCompare(surname(b), undefined, {sensitivity:'base'}) || String(a.name||'').localeCompare(String(b.name||''), undefined, {sensitivity:'base'}); }).map(t => `
+  const period = document.getElementById('teacherPeriodSelect')?.value || 'week';
+  const query = String(document.getElementById('teacherSearchInput')?.value || '').trim().toLocaleLowerCase();
+  const filteredTeachers = teacherData.filter(function(t){
+    return !query || [t.name, t.subject].join(' ').toLocaleLowerCase().includes(query);
+  });
+  if (!filteredTeachers.length) {
+    container.innerHTML = `<div style="text-align:center;padding:32px 16px;color:var(--text-muted);font-size:13px;"><i class="fa-solid fa-magnifying-glass" style="font-size:26px;margin-bottom:10px;display:block;opacity:.5;"></i>No teachers match your search.</div>`;
+    return;
+  }
+  container.innerHTML = filteredTeachers.slice().sort(function (a,b) { return surname(a).localeCompare(surname(b), undefined, {sensitivity:'base'}) || String(a.name||'').localeCompare(String(b.name||''), undefined, {sensitivity:'base'}); }).map(t => {
+    const metrics=(t.periodMetrics&&t.periodMetrics[period])||{materials:t.uploads,assessments:t.assessments};
+    return `
     <div class="teacher-row" onclick="openTeacherDetail('${t.id}')">
       <div class="teacher-avatar" style="background:${t.grad};">${t.initials}</div>
       <div class="teacher-info">
@@ -1813,24 +1865,28 @@ function renderTeacherList() {
         <div class="teacher-subject">${t.subject} · ${t.classes} classes · ${t.students} students</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;min-width:60px;">
-        <div style="font-size:16px;font-weight:800;color:var(--navy);">${Math.round(t.uploads * mult)}</div>
+        <div style="font-size:16px;font-weight:800;color:var(--navy);">${metrics.materials}</div>
         <div style="font-size:10px;color:var(--gray-400);">materials</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;min-width:60px;">
-        <div style="font-size:16px;font-weight:800;color:var(--navy);">${Math.round(t.assessments * mult)}</div>
+        <div style="font-size:16px;font-weight:800;color:var(--navy);">${metrics.assessments}</div>
         <div style="font-size:10px;color:var(--gray-400);">assessments</div>
       </div>
       <div class="activity-bars">
-        ${t.bars.map((b, i) => `<div class="act-bar ${b > 0 ? 'active' : ''}" style="height:${Math.max(4, Math.min(b * mult * 5, 40))}px;opacity:${0.4 + Math.min(b * mult * 0.12, 0.6)};"></div>`).join('')}
+        ${t.bars.map((b, i) => `<div class="act-bar ${b > 0 ? 'active' : ''}" style="height:${Math.max(4, Math.min(b * 5, 40))}px;opacity:${0.4 + Math.min(b * 0.12, 0.6)};"></div>`).join('')}
       </div>
       <span class="freq-pill ${t.freq}" style="min-width:80px;text-align:center;">${t.freq === 'high' ? '🔥 Active' : t.freq === 'mid' ? '📈 Moderate' : '⚠️ Low'}</span>
       <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openTeacherDetail('${t.id}')">View</button>
     </div>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function applyTeacherSearch() {
+  renderTeacherList();
 }
 
 function renderHeatmap() {
-  const mult = window._tMult || 1;
   const teachers = teacherData.slice(0, 5);
   const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   if (!teachers.length) {
@@ -1843,7 +1899,7 @@ function renderHeatmap() {
   teachers.forEach(t => {
     html += `<div class="hm-label" style="cursor:pointer;" onclick="openTeacherDetail('${t.id}')">${t.initials}</div>`;
     t.bars.forEach(v => {
-      const sv = Math.round(v * mult);
+      const sv = Number(v) || 0;
       html += `<div class="hm-cell ${sv>2?'hm-3':sv===2?'hm-2':sv===1?'hm-1':'hm-0'}" title="${t.name}: ${sv} post(s)">${sv > 0 ? sv : ''}</div>`;
     });
   });
@@ -1855,9 +1911,17 @@ function renderClasses(teacher) {
   const grid = document.getElementById('classesGrid');
   if (teacher === undefined) teacher = window._classTeacher || 'all';
   window._classTeacher = teacher;
-  const data = teacher === 'all' ? allClassData : allClassData.filter(c => c.teacher === teacher);
-  if (!data.length) {
+  const teacherFiltered = teacher === 'all' ? allClassData : allClassData.filter(c => c.teacher === teacher);
+  if (!teacherFiltered.length) {
     grid.innerHTML = `<div style="text-align:center;grid-column:1/-1;padding:32px 16px;color:var(--text-muted);font-size:13px;"><i class="fa-solid fa-inbox" style="font-size:28px;margin-bottom:10px;display:block;opacity:.5;"></i>No data yet.</div>`;
+    return;
+  }
+  const query = String(document.getElementById('classroomSearchInput')?.value || '').trim().toLocaleLowerCase();
+  const data = teacherFiltered.filter(c =>
+    !query || [c.title, c.section, c.teacher].join(' ').toLocaleLowerCase().includes(query)
+  );
+  if (!data.length) {
+    grid.innerHTML = `<div style="text-align:center;grid-column:1/-1;padding:32px 16px;color:var(--text-muted);font-size:13px;"><i class="fa-solid fa-magnifying-glass" style="font-size:26px;margin-bottom:10px;display:block;opacity:.5;"></i>No classrooms match your search.</div>`;
     return;
   }
   grid.innerHTML = data.map(c => `
@@ -1927,37 +1991,38 @@ function openPrincipalClassroom(vcId) {
 
 const REPO_RESOURCES = [];
 let repoResourcesLoaded = false;
+let repoResourcesLoading = false;
+let repoResourcesError = '';
+let principalResourceSubject = '';
 
 function repoResourceSource() { return REPO_RESOURCES.length ? REPO_RESOURCES : []; }
 
 function loadRepoResources(silent) {
+  repoResourcesLoading = true;
   return fetch('/api/learning-resources/', { credentials: 'same-origin' })
-    .then(r => r.json())
+    .then(function(r){ if(!r.ok) throw new Error('Could not load materials (HTTP '+r.status+').'); return r.json(); })
     .then(function (d) {
-      if (d && d.ok && Array.isArray(d.resources)) {
-        REPO_RESOURCES.length = 0;
-        d.resources.forEach(function (x) { REPO_RESOURCES.push(x); });
-      }
+      if (!d || !d.ok || !Array.isArray(d.resources)) throw new Error((d && d.error) || 'The material repository response was incomplete.');
+      REPO_RESOURCES.length = 0;
+      d.resources.forEach(function (x) { REPO_RESOURCES.push(x); });
+      repoResourcesError = '';
+      repoResourcesLoading = false;
       repoResourcesLoaded = true;
       populateRepoSubjects();
       if (!silent) renderMaterials();
       return REPO_RESOURCES;
     })
-    .catch(function () {
+    .catch(function (error) {
+      repoResourcesLoading = false;
       repoResourcesLoaded = true;
-      populateRepoSubjects();
+      repoResourcesError = error && error.message ? error.message : 'Could not load materials.';
       renderMaterials();
       return REPO_RESOURCES;
     });
 }
 
 function populateRepoSubjects() {
-  const sel = document.getElementById('repoSubjectPage');
-  if (!sel) return;
-  const subs = [...new Set(repoResourceSource().map(r => r.subject).filter(Boolean))].sort();
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">All Subjects</option>' + subs.map(s => '<option>' + escHtml(s) + '</option>').join('');
-  if (cur && subs.indexOf(cur) >= 0) sel.value = cur;
+  renderMaterials();
 }
 
 function repoDownloadBtn(r) {
@@ -1974,11 +2039,18 @@ function renderMaterials(filter) {
   const grid = document.getElementById('resourceLibraryGrid');
   if (!grid) return;
 
-  if (!repoResourcesLoaded && !REPO_RESOURCES.length) loadRepoResources(true);
+  if (!repoResourcesLoaded && !REPO_RESOURCES.length) {
+    if (!repoResourcesLoading) loadRepoResources(true);
+    grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:28px;margin-bottom:10px;display:block"></i>Loading materials…</div>';
+    return;
+  }
+  if (repoResourcesError) {
+    grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-triangle-exclamation" style="font-size:30px;margin-bottom:10px;display:block"></i>' + escHtml(repoResourcesError) + '<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="retryRepoResources()"><i class="fa-solid fa-rotate-right"></i> Try again</button></div></div>';
+    return;
+  }
 
   const q = (document.getElementById('repoSearchPage')?.value || '').toLowerCase();
   const grade = document.getElementById('repoGradePage')?.value || '';
-  const subject = document.getElementById('repoSubjectPage')?.value || '';
   const type = document.getElementById('repoTypePage')?.value || 'all';
 
   const all = repoResourceSource();
@@ -1987,20 +2059,44 @@ function renderMaterials(filter) {
     return;
   }
 
-  const items = all.filter(r =>
-    (!grade || parseInt(String(r.grade_level || r.gradeLevel || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10)) &&
-    (!subject || r.subject === subject) &&
+  const matches = all.filter(r =>
+    (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(r.subject || ''))
+      : parseInt(String(r.grade_level || r.gradeLevel || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10))) &&
     (type === 'all' || !type || r.type === type) &&
     (!q || [r.title, r.topic, r.subject, r.meta, r.uploaded_by].join(' ').toLowerCase().includes(q))
   );
 
+  const subjects = [...new Map(all.filter(r => r.subject_id).map(r => [String(r.subject_id), {
+    id: r.subject_id, name: r.subject || 'Subject', gradeLevel: r.grade_level || ''
+  }])).values()].sort((a,b) => Number(a.gradeLevel||0)-Number(b.gradeLevel||0) || String(a.name).localeCompare(String(b.name),undefined,{numeric:true,sensitivity:'base'}));
+  const subjectItems = r => matches.filter(x => String(x.subject_id) === String(r.id));
+  if (!principalResourceSubject) {
+    const folders = subjects.filter(s => (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(s.name || ''))
+      : String(s.gradeLevel) === grade.replace(/\D+/g,''))) &&
+      (!q || String(s.name).toLowerCase().includes(q) || subjectItems(s).length));
+    if (!folders.length) {
+      grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block;opacity:.5"></i>No subject folders match these filters.</div>';
+      return;
+    }
+    grid.innerHTML = '<div class="resource-folder-grid">' + folders.map(s => {
+      const count = subjectItems(s).length;
+      const label = s.name + (subjects.filter(x => x.name === s.name).length > 1 ? ' · Grade ' + s.gradeLevel : '');
+      return '<button type="button" class="resource-folder" data-subject="' + escHtml(String(s.id)) + '" onclick="openPrincipalResourceSubject(this.dataset.subject)" aria-label="Open ' + escHtml(label) + ' folder, ' + count + ' materials"><span class="resource-folder-icon"><i class="fa-solid fa-folder-open"></i></span><span class="resource-folder-copy"><span class="resource-folder-name">' + escHtml(label) + '</span><span class="resource-folder-count">' + count + ' material' + (count === 1 ? '' : 's') + '</span></span><i class="fa-solid fa-chevron-right resource-folder-arrow" aria-hidden="true"></i></button>';
+    }).join('') + '</div>';
+    return;
+  }
+  const selected = subjects.find(s => String(s.id) === String(principalResourceSubject));
+  if (!selected) { principalResourceSubject = ''; renderMaterials(); return; }
+  const items = subjectItems(selected);
+  const label = selected.name + (subjects.filter(x => x.name === selected.name).length > 1 ? ' · Grade ' + selected.gradeLevel : '');
   if (!items.length) {
     grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-magnifying-glass" style="font-size:30px;margin-bottom:10px;display:block;opacity:.5"></i>No resources match the selected filters.</div>';
     return;
   }
 
-  const heading = (subject || 'All Subjects') + ' — ' + items.length + ' Resource' + (items.length === 1 ? '' : 's');
-  grid.innerHTML = '<h4 style="margin:0 0 10px;font-size:13px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px"><i class="fa-solid fa-book-open" style="color:var(--blue)"></i> ' + escHtml(heading) + '</h4>' +
+  grid.innerHTML = '<div class="resource-library-heading"><button class="btn btn-outline btn-sm" onclick="closePrincipalResourceSubject()"><i class="fa-solid fa-arrow-left"></i> All subjects</button><h3><i class="fa-solid fa-folder-open" style="color:var(--blue);margin-right:6px"></i>' + escHtml(label) + '</h3><span style="font-size:12px;color:var(--text-muted)">' + items.length + ' material' + (items.length === 1 ? '' : 's') + '</span></div>' +
     items.map(r =>
       '<div class="repository-item">' +
         '<div class="repo-main">' +
@@ -2016,6 +2112,10 @@ function renderMaterials(filter) {
       '</div>'
     ).join('');
 }
+
+function openPrincipalResourceSubject(id) { principalResourceSubject = String(id || ''); renderMaterials(); }
+function closePrincipalResourceSubject() { principalResourceSubject = ''; renderMaterials(); }
+function retryRepoResources() { repoResourcesLoaded = false; repoResourcesError = ''; renderMaterials(); }
 
 /* Read-only resource detail. No destination picker and no POST — the
    oversight roles review what teachers published, they never republish it. */
@@ -2076,7 +2176,10 @@ function downloadRepoResourceReport() {
 function filterMaterials(type) { renderMaterials(type); }
 function filterMaterialsByTeacher(t) { window._materialTeacher = t === 'all' ? 'all' : t; renderMaterials(); }
 function filterClassesByTeacher(t) { renderClasses(t); }
+function applyClassroomSearch() { renderClasses(window._classTeacher || 'all'); }
 function applyTeacherPeriod(p) {
+  const select=document.getElementById('teacherPeriodSelect');
+  if(select&&select.value!==p)select.value=p;
   renderTeacherList();
 }
 function populatePrincipalFilters() {
@@ -2095,6 +2198,9 @@ function populatePrincipalFilters() {
 // teachers and classes.
 const assessmentData = [];
 window.prinAssessRows = assessmentData;
+const assessmentRepositoryData = [];
+const assessmentRepositorySubjects = [];
+let principalAssessmentSubject = '';
 const attendanceRecords = [];
 window.prinAttendRows = attendanceRecords;
 const activityLogData = [];
@@ -2117,7 +2223,7 @@ function repoAssessColor(t) {
 function populateAssessRepoTypes() {
   const sel = document.getElementById('assessRepoTypePage');
   if (!sel || sel.dataset.filled === '1') return;
-  const types = [...new Set(assessmentData.map(a => a.type).filter(Boolean))].sort();
+  const types = [...new Set(assessmentRepositoryData.map(a => a.type).filter(Boolean))].sort();
   if (!types.length) return;
   sel.innerHTML = '<option value="">All Types</option>' + types.map(t => '<option>' + escHtml(t) + '</option>').join('');
   sel.dataset.filled = '1';
@@ -2131,64 +2237,87 @@ function renderAssessments(){
   const q = (document.getElementById('assessRepoSearchPage')?.value || '').toLowerCase();
   const grade = document.getElementById('assessRepoGradePage')?.value || '';
   const type = document.getElementById('assessRepoTypePage')?.value || '';
-  const status = document.getElementById('assessRepoStatusPage')?.value || '';
 
-  if (!assessmentData.length) {
-    grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-file-circle-question" style="font-size:34px;margin-bottom:10px;display:block;opacity:.5"></i>No assessments have been released yet.</div>';
+  if (!assessmentRepositoryData.length) {
+    grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-file-circle-question" style="font-size:34px;margin-bottom:10px;display:block;opacity:.5"></i>No assessments have been shared to the repository yet.</div>';
     return;
   }
 
-  const items = assessmentData.filter(a =>
-    (!grade || parseInt(String(a.grade || a.gradeLevel || (String(a.cls || a.class || '').match(/(?:grade\s*|\bG)(\d+)/i) || [])[1] || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10)) &&
+  const subjects = assessmentRepositorySubjects.length ? assessmentRepositorySubjects : [...new Map(assessmentRepositoryData.filter(a => a.subjectId).map(a => [String(a.subjectId), {id:a.subjectId,name:a.subject,gradeLevel:a.gradeLevel}])).values()];
+  const subjectFor = a => subjects.find(s => String(s.id) === String(a.subjectId));
+  const items = assessmentRepositoryData.filter(a =>
+    (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(a.subject || ''))
+      : parseInt(String(a.gradeLevel || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10))) &&
     (!type || a.type === type) &&
-    (!status || a.status === status) &&
-    (!q || [a.title, a.type, a.teacher, a.cls].join(' ').toLowerCase().includes(q))
+    (!q || [a.title, a.type, a.subject, a.meta].join(' ').toLowerCase().includes(q))
   );
 
-  if (!items.length) {
-    grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-magnifying-glass" style="font-size:30px;margin-bottom:10px;display:block;opacity:.5"></i>No assessments match the selected filters.</div>';
+  if (!principalAssessmentSubject) {
+    const folders = subjects.filter(s => (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(s.name || ''))
+      : String(s.gradeLevel) === grade.replace(/\D+/g,''))) &&
+      (!q || String(s.name).toLowerCase().includes(q) || items.some(a => String(a.subjectId) === String(s.id))));
+    if (!folders.length) {
+      grid.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block;opacity:.5"></i>No subject folders match these filters.</div>';
+      return;
+    }
+    grid.innerHTML = '<div class="resource-folder-grid">' + folders.map(s => {
+      const count = items.filter(a => String(a.subjectId) === String(s.id)).length;
+      const label = s.name + (subjects.filter(x => x.name === s.name).length > 1 ? ' · Grade ' + s.gradeLevel : '') + (s.gradingPeriod ? ' · ' + s.gradingPeriod : '');
+      return '<button type="button" class="resource-folder" data-subject="' + escHtml(String(s.id)) + '" onclick="openPrincipalAssessmentSubject(this.dataset.subject)" aria-label="Open ' + escHtml(label) + ' folder, ' + count + ' assessments"><span class="resource-folder-icon"><i class="fa-solid fa-folder-open"></i></span><span class="resource-folder-copy"><span class="resource-folder-name">' + escHtml(label) + '</span><span class="resource-folder-count">' + count + ' assessment' + (count === 1 ? '' : 's') + '</span></span><i class="fa-solid fa-chevron-right resource-folder-arrow" aria-hidden="true"></i></button>';
+    }).join('') + '</div>';
     return;
   }
 
-  grid.innerHTML = items.map(a => {
-    const idx = assessmentData.indexOf(a);
+  const selected = subjects.find(s => String(s.id) === String(principalAssessmentSubject));
+  if (!selected) { principalAssessmentSubject = ''; renderAssessments(); return; }
+  const selectedItems = items.filter(a => String(a.subjectId) === String(selected.id));
+  const subjectLabel = selected.name + (subjects.filter(x => x.name === selected.name).length > 1 ? ' · Grade ' + selected.gradeLevel : '') + (selected.gradingPeriod ? ' · ' + selected.gradingPeriod : '');
+  if (!selectedItems.length) {
+    grid.innerHTML = '<div class="resource-library-heading"><button class="btn btn-outline btn-sm" onclick="closePrincipalAssessmentSubject()"><i class="fa-solid fa-arrow-left"></i> All subjects</button><span>' + escHtml(subjectLabel) + '</span></div><div style="text-align:center;padding:40px;color:var(--text-muted)">No assessments match these filters.</div>';
+    return;
+  }
+  grid.innerHTML = '<div class="resource-library-heading"><button class="btn btn-outline btn-sm" onclick="closePrincipalAssessmentSubject()"><i class="fa-solid fa-arrow-left"></i> All subjects</button><h3><i class="fa-solid fa-folder-open" style="color:var(--blue);margin-right:6px"></i>' + escHtml(subjectLabel) + '</h3><span style="font-size:12px;color:var(--text-muted)">' + selectedItems.length + ' assessment' + (selectedItems.length === 1 ? '' : 's') + '</span></div>' + selectedItems.map(a => {
+    const idx = assessmentRepositoryData.indexOf(a);
     return '<div class="repository-item">' +
       '<div class="repo-main">' +
         '<i class="fa-solid ' + repoAssessIcon(a.type) + '" style="font-size:22px;color:' + repoAssessColor(a.type) + '"></i>' +
         '<div class="repo-body"><strong>' + escHtml(a.title) + '</strong>' +
-        '<div style="font-size:11px;color:var(--text-muted)">' + escHtml(a.type) + ' · ' + escHtml(a.cls) + ' · Due ' + escHtml(a.deadline) + '</div>' +
-        '<div style="font-size:11px;color:var(--text-muted);margin-top:2px"><i class="fa-solid fa-user"></i> ' + escHtml(a.teacher) + ' · <i class="fa-solid fa-paper-plane"></i> ' + escHtml(String(a.subs)) + ' submitted · <i class="fa-solid fa-star"></i> ' + escHtml(String(a.avg)) + '%</div></div>' +
+        '<div style="font-size:11px;color:var(--text-muted)">' + escHtml(a.subject) + ' · ' + escHtml(a.type) + ' · ' + escHtml(String(a.items || 0)) + ' questions · ' + escHtml(a.meta || '') + '</div>' +
+        '<div style="font-size:11px;color:var(--text-muted);margin-top:2px"><i class="fa-solid fa-share-nodes"></i> Used in ' + escHtml(String(a.shares || 0)) + ' classroom(s) · Updated ' + escHtml(a.updated || '—') + '</div></div>' +
       '</div>' +
       '<div class="repo-actions">' +
-        '<span class="status-pill" style="background:' + (a.status === 'Graded' ? '#dcfce7' : '#fef3c7') + ';color:' + (a.status === 'Graded' ? '#16a34a' : '#b45309') + '">' + escHtml(a.status) + '</span>' +
         '<button class="btn btn-outline btn-sm" onclick="viewRepoAssessment(' + idx + ')"><i class="fa-solid fa-eye"></i> View</button>' +
       '</div>' +
     '</div>';
   }).join('');
 }
 
+function openPrincipalAssessmentSubject(id) { principalAssessmentSubject = String(id || ''); renderAssessments(); }
+function closePrincipalAssessmentSubject() { principalAssessmentSubject = ''; renderAssessments(); }
+
 function viewRepoAssessment(idx) {
-  const a = assessmentData[idx];
+  const a = assessmentRepositoryData[idx];
   if (!a) { showToast('This assessment is no longer available.', 'error'); return; }
   const row = (k, v) => '<div class="repo-detail-row"><div class="rd-key">' + k + '</div><div class="rd-val">' + (v || '—') + '</div></div>';
   const html =
     '<div class="modal-overlay open" id="prinAssessViewModal" onclick="if(event.target===this)document.getElementById(\'prinAssessViewModal\').remove()"><div class="modal-box">' +
       '<div class="modal-title"><i class="fa-solid fa-eye" style="color:var(--blue);margin-right:8px"></i>Assessment Details</div>' +
-      '<div class="modal-sub">Read-only preview of an assessment released school-wide.</div>' +
+      '<div class="modal-sub">Read-only preview of an assessment shared to the subject repository.</div>' +
       '<div style="display:flex;align-items:center;gap:12px;background:var(--accent);border:1px solid var(--card-border);border-radius:12px;padding:12px 14px;margin:14px 0 6px;">' +
         '<i class="fa-solid ' + repoAssessIcon(a.type) + '" style="font-size:22px;color:' + repoAssessColor(a.type) + '"></i>' +
         '<div style="min-width:0;"><div style="font-size:13.5px;font-weight:700;color:var(--navy);">' + escHtml(a.title) + '</div>' +
-        '<div style="font-size:11px;color:var(--text-muted);">' + escHtml(a.type) + ' · ' + escHtml(a.cls) + '</div></div>' +
+        '<div style="font-size:11px;color:var(--text-muted);">' + escHtml(a.subject) + ' · ' + escHtml(a.type) + '</div></div>' +
         '<span class="view-only-tag" style="margin-left:auto;"><i class="fa-solid fa-eye"></i> View Only</span>' +
       '</div>' +
       row('Assessment Type', escHtml(a.type)) +
-      row('Teacher', escHtml(a.teacher)) +
-      row('Class', escHtml(a.cls)) +
-      row('Deadline', escHtml(a.deadline)) +
-      row('Submissions', escHtml(String(a.subs))) +
-      row('Average Score', escHtml(String(a.avg)) + '%') +
-      row('Status', escHtml(a.status)) +
+      row('Questions', escHtml(String(a.items || 0))) +
+      row('Classrooms Using This Assessment', escHtml(String(a.shares || 0))) +
+      row('Last Updated', escHtml(a.updated || '')) +
+      row('Attachment', escHtml(a.attachmentName || 'No attachment')) +
       '<div class="modal-footer">' +
+        (a.attachmentUrl ? '<a class="btn btn-outline" href="' + escHtml(a.attachmentUrl) + '" target="_blank" rel="noopener"><i class="fa-solid fa-download"></i> Download Attachment</a>' : '') +
         '<button class="btn btn-primary" onclick="document.getElementById(\'prinAssessViewModal\').remove()">Close</button>' +
       '</div>' +
     '</div></div>';
@@ -2196,8 +2325,8 @@ function viewRepoAssessment(idx) {
 }
 
 function downloadRepoAssessmentReport() {
-  const rows = [['Assessment', 'Type', 'Teacher', 'Class', 'Deadline', 'Submissions', 'Avg Score', 'Status']];
-  assessmentData.forEach(a => rows.push([a.title, a.type, a.teacher, a.cls, a.deadline, a.subs, a.avg, a.status]));
+  const rows = [['Assessment', 'Subject', 'Grade', 'Type', 'Questions', 'Classrooms Using', 'Last Updated']];
+  assessmentRepositoryData.forEach(a => rows.push([a.title, a.subject, a.gradeLevel, a.type, a.items, a.shares, a.updated]));
   downloadRepoCsv(rows, 'assessment_repository.csv');
 }
 
@@ -2228,6 +2357,42 @@ function rosterStudents(){ return window.__prinStudents || []; }
 // ReferenceError mid-build and leaves its view blank, so it is defined here —
 // same contract as the System Administrator's esc() at system_admin.html:2060.
 function escHtml(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+function principalInsightTable(rows, columns, emptyMessage){
+  if(!Array.isArray(rows) || !rows.length) return '<div style="padding:14px;color:var(--text-muted);font-size:12px;">'+escHtml(emptyMessage)+'</div>';
+  return '<div style="overflow:auto"><table class="data-table" style="min-width:440px"><thead><tr>'+columns.map(function(c){return '<th>'+escHtml(c.label)+'</th>';}).join('')+'</tr></thead><tbody>'+rows.map(function(row){return '<tr>'+columns.map(function(c){var value=c.value(row);return '<td>'+escHtml(value==null||value===''?'—':String(value))+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+}
+function renderPrincipalInsights(){
+  var data=window.__prinInsights||{}, readiness=data.readiness||{}, attendance=data.attendance||{}, follow=data.assessmentFollowUp||{}, teacher=data.teacherFollowUp||{};
+  var chronic=attendance.chronicAbsences||[], students=data.studentSupport||[], overdue=follow.overdue||[], manual=follow.awaitingManualGrades||[], inactive=teacher.inactiveClasses||[];
+  var sections=readiness.sectionsWithoutAdviser||[], noTeacher=readiness.unassignedClassrooms||[], noSubjectClass=readiness.subjectsWithoutClass||[], missing=readiness.missingGrades||[], attendanceClasses=attendance.classFollowUp||[];
+  var summary=document.getElementById('principalInsightSummary');
+  if(summary) summary.innerHTML=dirStat('Students needing support',data.studentSupportCount||0,'fa-user-shield')+dirStat('Chronic absence flags',attendance.chronicAbsenceCount||0,'fa-calendar-xmark')+dirStat('Overdue assessments',follow.overdueCount||0,'fa-hourglass-half')+dirStat('Awaiting manual grades',follow.manualGradingCount||0,'fa-pen-to-square')+dirStat('No section adviser',readiness.sectionsWithoutAdviserCount||0,'fa-user-tie')+dirStat('Unassigned classrooms',readiness.unassignedClassroomCount||0,'fa-chalkboard')+dirStat('Missing grade records',readiness.missingGradeRecordCount||0,'fa-file-circle-question')+dirStat('No current enrollment',((readiness.unsectionedStudents||{}).count)||0,'fa-user-minus');
+  var years=document.getElementById('principalInsightYears'), comparison=data.yearComparison||{};
+  if(years){
+    var snapshots=[comparison.current,comparison.previous].filter(Boolean);
+    years.innerHTML=snapshots.length?principalInsightTable(snapshots,[
+      {label:'School year',value:function(r){return r.year;}},{label:'Students',value:function(r){return r.students;}},{label:'Classes',value:function(r){return r.classes;}},{label:'Avg. grade',value:function(r){return r.averageGrade==null?'—':r.averageGrade+'%';}},{label:'Attendance',value:function(r){return r.attendanceRate==null?'—':r.attendanceRate+'%';}}
+    ],'No year data available'):'<div style="padding:14px;color:var(--text-muted);font-size:12px;">No school year data available.</div>'+(comparison.current?'<div style="padding:0 14px 12px;color:var(--text-muted);font-size:12px;">No earlier school year is available for comparison.</div>':'');
+  }
+  var readinessEl=document.getElementById('principalInsightReadiness');
+  if(readinessEl){
+    var setup=[];
+    sections.slice(0,5).forEach(function(r){setup.push({item:'Grade '+r.grade_level+' · '+r.name,issue:'No adviser'});});
+    noTeacher.slice(0,5).forEach(function(r){setup.push({item:'Grade '+(r.grade||'—')+' · '+r.section+' · '+r.subject,issue:'No teacher'});});
+    noSubjectClass.slice(0,5).forEach(function(r){setup.push({item:'Grade '+r.grade+' · '+r.subject,issue:'No classroom'});});
+    var unsectioned=readiness.unsectionedStudents||{count:0,sample:[]};
+    readinessEl.innerHTML='<div style="font-size:12px;font-weight:700;margin:2px 0 8px;">Setup gaps</div>'+principalInsightTable(setup,[{label:'Section / subject',value:function(r){return r.item;}},{label:'Gap',value:function(r){return r.issue;}}],'No setup gaps found')+'<div style="padding:10px 0;font-size:12px;"><strong>'+escHtml(String(unsectioned.count||0))+'</strong> enrolled student account(s) have no enrollment in this school year.</div>'+principalInsightTable(unsectioned.sample||[],[{label:'Student',value:function(r){return r.name;}},{label:'LRN',value:function(r){return r.lrn;}}],'No unsectioned students found')+'<div style="font-size:12px;font-weight:700;margin:14px 0 8px;">Subjects with learners missing a grade record this year</div>'+principalInsightTable(missing.slice(0,6),[{label:'Grade',value:function(r){return r.grade;}},{label:'Subject',value:function(r){return r.subject;}},{label:'Learners',value:function(r){return r.missing;}}],'No missing grade records found')+'<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="showView(\'performance\')">Open student performance</button>';
+  }
+  var attendanceEl=document.getElementById('principalInsightAttendance');
+  if(attendanceEl) attendanceEl.innerHTML='<div style="font-size:12px;font-weight:700;margin:2px 0 8px;">Students with at least 3 unexcused absences and 10% absence rate (5+ recorded class sessions)</div>'+principalInsightTable(chronic.slice(0,6),[{label:'Student',value:function(r){return r.name;}},{label:'Grade / section',value:function(r){return 'Grade '+r.grade+' · '+r.section;}},{label:'Unexcused',value:function(r){return r.unexcused;}},{label:'Absence rate',value:function(r){return r.rate+'%';}}],'No students meet the attendance follow-up threshold')+'<div style="font-size:12px;font-weight:700;margin:14px 0 8px;">Classes with no attendance session or incomplete registers</div>'+principalInsightTable(attendanceClasses.slice(0,6),[{label:'Class',value:function(r){return 'Grade '+r.grade+' · '+r.section+' · '+r.subject;}},{label:'Teacher',value:function(r){return r.teacher;}},{label:'Sessions',value:function(r){return r.sessions;}},{label:'Incomplete',value:function(r){return r.incomplete;}}],'All class registers are complete')+'<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="showView(\'attendance\')">Open attendance overview</button>';
+  var studentsEl=document.getElementById('principalInsightStudents');
+  if(studentsEl) studentsEl.innerHTML=principalInsightTable(students.slice(0,10),[{label:'Student',value:function(r){return r.name;}},{label:'Grade / section',value:function(r){return 'Grade '+r.grade+' · '+r.section;}},{label:'Average',value:function(r){return r.average==null?'No grade':r.average+'%';}},{label:'Follow-up reason',value:function(r){return r.issues.join(', ');}}],'No current support flags')+'<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="showView(\'performance\')">Open at-risk student list</button>';
+  var assessmentsEl=document.getElementById('principalInsightAssessments');
+  if(assessmentsEl) assessmentsEl.innerHTML='<div style="font-size:12px;font-weight:700;margin:2px 0 8px;">Past-deadline assessments with students still missing a submission</div>'+principalInsightTable(overdue.slice(0,6),[{label:'Assessment',value:function(r){return r.title;}},{label:'Class',value:function(r){return 'Grade '+r.grade+' · '+r.section;}},{label:'Missing',value:function(r){return r.missing;}},{label:'Deadline',value:function(r){return r.deadline;}}],'No overdue submissions')+'<div style="font-size:12px;font-weight:700;margin:14px 0 8px;">Subjective submissions awaiting grading</div>'+principalInsightTable(manual.slice(0,6),[{label:'Assessment',value:function(r){return r.title;}},{label:'Class',value:function(r){return 'Grade '+r.grade+' · '+r.section;}},{label:'Waiting',value:function(r){return r.count;}}],'No subjective submissions are awaiting grading')+'<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="showView(\'assessments\')">Open assessment repository</button>';
+  var teacherEl=document.getElementById('principalInsightTeacher');
+  if(teacherEl) teacherEl.innerHTML='<div style="font-size:12px;font-weight:700;margin:2px 0 8px;">Classes with no material or assessment activity in the last 30 days</div>'+principalInsightTable(inactive.slice(0,8),[{label:'Class',value:function(r){return 'Grade '+r.grade+' · '+r.section+' · '+r.subject;}},{label:'Teacher',value:function(r){return r.teacher;}}],'All classes had recent posting activity')+'<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="showView(\'teachers\')">Open teacher activity</button>';
+}
 
 // Populate a School Year <select> once and return the currently selected year.
 function dirYearSelect(selId, years, preferred){
@@ -2602,7 +2767,7 @@ function renderStudents(){
       ? all.filter(function (r) { return studentLevelCode(r.grade) === prinStudentLevel; })
       : all;
   }
-  var rows = dirFilter(filtered, q && q.value, ['name', 'lrn', 'section', 'email', 'status']).slice().sort(function(a,b){var ga=parseInt(String(a.grade||'').replace(/\D+/g,''),10),gb=parseInt(String(b.grade||'').replace(/\D+/g,''),10);ga=isNaN(ga)?Number.MAX_SAFE_INTEGER:ga;gb=isNaN(gb)?Number.MAX_SAFE_INTEGER:gb;if(ga!==gb)return ga-gb;return String(a.last||'').localeCompare(String(b.last||''),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});});
+  var rows = dirFilter(filtered, q && q.value, ['name', 'lrn', 'section', 'email', 'status']).slice().sort(function(a,b){return String(a.last||'').localeCompare(String(b.last||''),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});});
   var grid = document.getElementById('studentsStats');
   var sub = document.getElementById('studentsSub');
   var ttl = document.getElementById('studentsTableTitle');
@@ -2893,7 +3058,7 @@ function renderDemographics() {
   renderDemographicList();
 }
 function renderStaffDemographics() {
-  if (window.TASS && TASS.demo) TASS.demo.render({ prefix: 'sdm', rows: window.__prinStaffDemo || [] });
+  if (window.TASS && TASS.demo) TASS.demo.render({ prefix: 'sdm', rows: window.__prinStaffDemo || [], showCode: false });
 }
 window.tassEXEnrollReport = function () { return; };
 
@@ -2931,20 +3096,23 @@ function renderRecentActivity(){
 
 function renderTeacherDetailTabs(){
   const t=teacherData.find(x=>x.id===currentTeacherId);if(!t)return;
-  const initials=t.initials;
   // Materials tab
   const matsEl=document.querySelector('#dtab-materials .card-body');
   if(matsEl){
-    const mats=allMaterials.filter(m=>m.teacher.includes(initials));
-    const list=mats.length?mats:allMaterials.slice(0,3);
+    const list=(Array.isArray(t.materialsList)?t.materialsList:[]).map(m=>Object.assign({},m,{type:escHtml(m.type),icon:escHtml(m.icon),name:escHtml(m.name),meta:escHtml(m.meta),date:escHtml(m.date)}));
+    if(!list.length){matsEl.innerHTML='<div class="tass-empty-block"><i class="fa-solid fa-folder-open"></i><span class="tass-empty-msg">No materials uploaded by this teacher in the selected classes.</span></div>';}
+    else{
     matsEl.innerHTML=list.map(m=>'<div class="material-item" style="margin-bottom:6px;"><div class="material-icon '+m.type+'"><i class="fa-solid '+m.icon+'"></i></div><div style="flex:1;"><div class="material-name">'+m.name+'</div><div class="material-meta">'+m.meta+' · '+m.date+'</div></div><span class="view-only-tag"><i class="fa-solid fa-eye"></i> View Only</span></div>').join('');
+    }
   }
   // Assessments tab
   const assessEl=document.querySelector('#dtab-assessments .card-body');
   if(assessEl){
-    const rows=assessmentData.filter(a=>a.teacher.includes(initials));
-    const list=rows.length?rows:assessmentData.slice(0,3);
-    assessEl.innerHTML='<table class="attend-table"><thead><tr><th>Title</th><th>Type</th><th>Deadline</th><th>Submissions</th><th>Avg</th></tr></thead><tbody>'+list.map(a=>'<tr><td style="text-align:left;font-weight:600;">'+a.title+'</td><td>'+a.type+'</td><td>'+a.deadline+'</td><td>'+a.subs+'</td><td>'+a.avg+'%</td></tr>').join('')+'</tbody></table>';
+    const list=(Array.isArray(t.assessmentsList)?t.assessmentsList:[]).map(a=>({title:escHtml(a.title),type:escHtml(a.type),deadline:escHtml(a.deadline),submissions:escHtml(a.submissions),average:typeof a.average==='number'?escHtml(a.average)+'%':'Not graded'}));
+    if(!list.length){assessEl.innerHTML='<div class="tass-empty-block"><i class="fa-solid fa-file-circle-question"></i><span class="tass-empty-msg">No assessment assignments for this teacher in the selected classes.</span></div>';}
+    else{
+    assessEl.innerHTML='<table class="attend-table"><thead><tr><th>Title</th><th>Type</th><th>Deadline</th><th>Submissions</th><th>Avg</th></tr></thead><tbody>'+list.map(a=>'<tr><td style="text-align:left;font-weight:600;">'+a.title+'</td><td>'+a.type+'</td><td>'+a.deadline+'</td><td>'+a.submissions+'</td><td>'+a.average+'</td></tr>').join('')+'</tbody></table>';
+    }
   }
   // Attendance tab. This used to invent up to twelve rows called
   // "Student 01".."Student 12" whose present/absent/late counts came from
@@ -3061,25 +3229,30 @@ function initDashboardCharts() {
 function initTeacherDetailCharts() {
   const t = teacherData.find(x => x.id === currentTeacherId);
   if (!t) return;
-  if (prinHas('teacherPost', 'materials')) {
+  const posting = t.postingActivity || {labels:[],materials:[],assessments:[]};
+  const hasPosting = posting.labels.length && posting.materials.concat(posting.assessments).some(v => Number(v) > 0);
+  if (hasPosting) {
     safeChart('teacherPostingChart', {
       type: 'bar',
-      data: { labels:prinCharts.teacherPost.labels, datasets:[
-        { label:'Materials', data:prinCharts.teacherPost.materials, backgroundColor:'#f59e0b', borderRadius:6 },
-        { label:'Assessments', data:prinCharts.teacherPost.assessments, backgroundColor:'#fbbf24', borderRadius:6 }
+      data: { labels:posting.labels, datasets:[
+        { label:'Materials', data:posting.materials, backgroundColor:'#f59e0b', borderRadius:6 },
+        { label:'Assessments', data:posting.assessments, backgroundColor:'#fbbf24', borderRadius:6 }
       ]},
       options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}}}, scales:{y:{beginAtZero:true}} }
     });
   } else {
+    if(chartInst.teacherPostingChart){chartInst.teacherPostingChart.destroy();delete chartInst.teacherPostingChart;}
     TASS.empty.chart('teacherPostingChart', { source: 'content.posts_by_week_for_teacher' });
   }
-  if (prinHas('teacherContent')) {
+  const content = t.contentBreakdown || {labels:[],values:[]};
+  if (content.labels.length && content.values.some(v => Number(v) > 0)) {
     safeChart('teacherContentChart', {
       type: 'doughnut',
-      data: { labels:prinCharts.teacherContent.labels, datasets:[{ data:prinCharts.teacherContent.values, backgroundColor:PRIN_PALETTE, borderWidth:0 }]},
+      data: { labels:content.labels, datasets:[{ data:content.values, backgroundColor:PRIN_PALETTE, borderWidth:0 }]},
       options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}}}, cutout:'60%' }
     });
   } else {
+    if(chartInst.teacherContentChart){chartInst.teacherContentChart.destroy();delete chartInst.teacherContentChart;}
     TASS.empty.chart('teacherContentChart', { source: 'content.count_by_kind_for_teacher' });
   }
   const performance = t.performance || {labels: [], values: []};
@@ -3090,6 +3263,7 @@ function initTeacherDetailCharts() {
       options: {responsive: true, maintainAspectRatio: false, indexAxis: 'y', plugins: {legend: {display: false}}, scales: {x: {min: 0, max: 100, ticks: {callback: v => v + '%'}}}}
     });
   } else {
+    if(chartInst.teacherPerformanceChart){chartInst.teacherPerformanceChart.destroy();delete chartInst.teacherPerformanceChart;}
     TASS.empty.chart('teacherPerformanceChart', {source: 'performance.scored_assessments_for_teacher'});
   }
   renderTeacherDetailTabs();
@@ -3335,7 +3509,7 @@ function refreshPrincipalNotifications(){
   .sidebar,.sidebar:hover,body.sidebar-expanded .sidebar{width:var(--sidebar-w) !important;padding:16px 10px;transform:translateX(-110%);box-shadow:4px 0 32px rgba(17,17,17,0.4) !important;transition:transform var(--transition),width var(--transition)}
   .sidebar.mobile-open{transform:translateX(0)}
   .sidebar-section-label,.sidebar:hover .sidebar-section-label,body.sidebar-expanded .sidebar .sidebar-section-label{opacity:1}
-  .nav-item{padding:10px 12px;gap:12px;justify-content:flex-start}
+  .nav-item{padding:7px 12px;gap:12px;justify-content:flex-start}
   .nav-item-icon{width:18px;min-width:18px}
   .nav-item-label,.sidebar:hover .nav-item-label,.sidebar.mobile-open .nav-item-label,body.sidebar-expanded .sidebar .nav-item-label,.sidebar:hover .nav-item span,.sidebar.mobile-open .nav-item span,body.sidebar-expanded .sidebar .nav-item span{opacity:1 !important;max-width:200px}
   .nav-item-badge,.sidebar:hover .nav-item-badge,body.sidebar-expanded .sidebar .nav-item-badge{opacity:1}
@@ -3477,7 +3651,7 @@ header{ background:linear-gradient(90deg,var(--header-bg),#b45309); }
 /* ---------- Touch-friendly hit areas (phones/tablets) ---------- */
 @media (hover:none),(pointer:coarse){
   .icon-btn,.dark-toggle,.hamburger-btn{ width:42px; height:42px; border-radius:11px; }
-  .nav-item{ padding:12px 0; }
+  .nav-item{ padding:9px 0; }
   .btn{ padding-top:11px; padding-bottom:11px; }
   .form-control,select.form-control,input[type="search"],.search-bar,.search-input{ min-height:44px; }
 }
@@ -4020,6 +4194,7 @@ window.tassClamp=function(el,min,max){if(!el)return 0;var v=Math.floor(parseInt(
 window.applyPrincipalPayload = function(data) {
   TASS.page = 'principal';
   if (!window.__TASS_REAL__ || !data) return;
+  window.__prinInsights = data.schoolInsights || {};
 
   // The signed-in user's own record, straight from the server.
   window.__TASS_PROFILE__ = (data && data.profile) || null;  // Notifications are orthogonal to the rest of the payload, so they load before
@@ -4035,6 +4210,8 @@ window.applyPrincipalPayload = function(data) {
   fill(allClassData, data.classes);
   fill(allMaterials, data.materials);
   fill(assessmentData, data.assessments);
+  fill(assessmentRepositoryData, data.assessment_repository);
+  fill(assessmentRepositorySubjects, data.assessment_repository_subjects);
   fill(attendanceRecords, data.attendance);
   fill(activityLogData, data.activity);
 
@@ -4141,6 +4318,7 @@ window.applyPrincipalPayload = function(data) {
   // Same reason: the standing table is rendered by the router before this bridge
   // has run, so it has to be re-rendered now that window.__prinStanding exists.
   if (typeof renderPrincipalStanding === 'function') renderPrincipalStanding();
+  if (typeof renderPrincipalInsights === 'function') renderPrincipalInsights();
   if (typeof populatePrincipalFilters === 'function') populatePrincipalFilters();
   // Same reason as the tables above: a chart view opened via a direct URL or a
   // refresh initializes before this bridge has filled prinCharts, so the chart
@@ -4149,6 +4327,8 @@ window.applyPrincipalPayload = function(data) {
   var _activeView = document.querySelector('.view.active');
   var _activeId = _activeView ? String(_activeView.id || '').replace('view-', '') : null;
   if (_activeId === 'dashboard') { if (typeof initDashboardCharts === 'function') initDashboardCharts(); }
+  else if (_activeId === 'materials') { if (typeof renderMaterials === 'function') renderMaterials(); }
+  else if (_activeId === 'assessments') { if (typeof renderAssessments === 'function') renderAssessments(); }
   else if (_activeId === 'attendance') { if (typeof initAttendanceCharts === 'function') initAttendanceCharts(); }
   else if (_activeId === 'reports') { if (typeof initReportCharts === 'function') initReportCharts(); }
   else if (_activeId === 'performance') { if (typeof initPrincipalPerformanceChart === 'function') initPrincipalPerformanceChart(); }
@@ -4208,5 +4388,6 @@ window.csrfToken = (function () {
 {{ menu_permission_codenames|json_script:"menu-permission-codenames" }}
 <script src="{% static 'js/menu_permissions.js' %}" defer></script>
 <script src="{% static 'js/refresh_state.js' %}?v=1"></script>
+{% include "feedback/widget.html" %}
 </body>
 </html>

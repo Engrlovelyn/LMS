@@ -8,6 +8,7 @@ from apps.dashboards import views as dashboards_views
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("apps.accounts.urls")),
+    path("feedback/", include("apps.feedback.urls")),
     path("dashboards/", include("apps.dashboards.urls")),
     path("", dashboards_views.hub, name="hub"),
     path("academic/", include("apps.academic_structure.urls")),

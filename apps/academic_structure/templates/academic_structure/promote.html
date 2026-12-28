@@ -65,7 +65,7 @@
         {% for s in sections %}
         <tr>
           <td>{{ s.name }}</td>
-          <td>Grade {{ s.grade_level }}</td>
+          <td>{{ s.get_grade_level_display }}</td>
           <td>{{ s.academic_year_label }}</td>
           <td>{{ s.enrolled }}</td>
         </tr>

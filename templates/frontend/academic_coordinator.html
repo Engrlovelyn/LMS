@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – Academic Coordinator Dashboard</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}">
@@ -15,7 +16,7 @@
      a bare "TASS.page = '...'" throws ReferenceError (TASS undefined), which
      aborts the rest of that block and blanks the view. -->
 <script src="{% static 'js/empty_state.js' %}"></script>
-<script src="{% static 'js/demographics.js' %}"></script>
+<script src="{% static 'js/demographics.js' %}?v=2"></script>
 <script src="{% static 'js/chart.umd.min.js' %}"></script>
 <script src="{% static 'js/document_preview.bundle.js' %}"></script>
 <style>
@@ -80,10 +81,10 @@ header { position:fixed; top:0; left:0; right:0; z-index:200; height:var(--heade
 /* SIDEBAR */
 .sidebar { position:fixed; top:var(--header-h); left:0; bottom:0; width:var(--sidebar-collapsed); background:var(--sidebar-bg); z-index:150; display:flex; flex-direction:column; overflow:hidden; transition:width var(--transition),box-shadow var(--transition),background var(--transition); border-right:1px solid rgba(255,255,255,0.06); }
 .sidebar:hover, body.sidebar-expanded .sidebar { width:var(--sidebar-w); box-shadow:4px 0 32px rgba(17,17,17,0.4); }
-.sidebar-inner { flex:1; padding:12px 8px; display:flex; flex-direction:column; gap:2px; overflow-y:auto; overflow-x:hidden; }
+.sidebar-inner { flex:1; padding:8px 8px; display:flex; flex-direction:column; gap:1px; overflow-y:auto; overflow-x:hidden; }
 .sidebar-section-label { font-size:9.5px; font-weight:700; letter-spacing:1.2px; color:rgba(255,255,255,0.3); text-transform:uppercase; padding:10px 10px 5px; white-space:nowrap; opacity:0; transition:opacity 0.15s; }
 .sidebar:hover .sidebar-section-label, body.sidebar-expanded .sidebar .sidebar-section-label { opacity:1; transition-delay:0.07s; }
-.nav-item { display:flex; align-items:center; gap:0; padding:8px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; text-decoration:none; }
+.nav-item { display:flex; align-items:center; gap:0; padding:6px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; text-decoration:none; }
 .nav-item-icon { width:var(--sidebar-collapsed); min-width:var(--sidebar-collapsed); display:flex; align-items:center; justify-content:center; font-size:15.5px; flex-shrink:0; transition:color .18s; }
 .nav-item-label { opacity:0; transition:opacity 0.15s; padding-right:12px; }
 .sidebar:hover .nav-item-label, body.sidebar-expanded .sidebar .nav-item-label { opacity:1; transition-delay:0.07s; }
@@ -791,6 +792,8 @@ html,body{ width:100%; overflow-x:hidden; }
 .nav-item:hover i, .nav-item:hover .nav-item-icon{ color:#fff !important; }
 .nav-item.active i, .nav-item.active .nav-item-icon{ color:#fbbf24 !important; }
 .sidebar-label, .sidebar-section{ display:none !important; }
+.sidebar:hover .sidebar-label, body.sidebar-expanded .sidebar .sidebar-label, .sidebar.mobile-open .sidebar-label{display:block !important;padding:12px 12px 5px;margin-top:5px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:1.1px;line-height:1.2;white-space:nowrap;}
+.sidebar:hover .sidebar-label:first-of-type, body.sidebar-expanded .sidebar .sidebar-label:first-of-type, .sidebar.mobile-open .sidebar-label:first-of-type{border-top:0;margin-top:0;}
 .struct-tabs{ display: flex; gap: 6px; background: var(--gray-100); border-radius: 12px; padding: 5px; margin-bottom: 20px; flex-wrap: wrap; }
 .struct-tab{ flex: 1; min-width: 130px; padding: 10px 8px; border-radius: 9px; border: none; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--gray-600); font-family: 'Plus Jakarta Sans', sans-serif; transition: all .2s; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .struct-tab:hover{ color: var(--blue); }
@@ -828,6 +831,7 @@ html,body{ width:100%; overflow-x:hidden; }
   --transition: 0.28s cubic-bezier(.4,0,.2,1); --gold: #c9a84c; --gray-500: #6f86a8; --radius-sm: 10px; }
 </style>
 
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=5">
 </head>
 <body>
 {{ dashboard_json|json_script:"academic-backend-data" }}<script>window.__TASS_REAL__ = true;</script>
@@ -862,6 +866,7 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label }}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="openProfile();closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     <button class="profile-menu-item" onclick="window.location.href='/accounts/sessions/'"><i class="fa-solid fa-laptop" style="width:16px"></i> Device Logs</button>
     <button class="profile-menu-item" onclick="showView('settings');closeAllPanels()"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</button>
@@ -875,29 +880,30 @@ html,body{ width:100%; overflow-x:hidden; }
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-inner">
     
-    <div class="sidebar-label">Main</div>
+    <div class="sidebar-label">Overview</div>
     <a class="nav-item active" href="{{ coordinator_dashboard_url }}" onclick="showView('dashboard')"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></a>
     <button class="nav-item" onclick="openProfile();closeAllPanels()"><div class="nav-item-icon"><i class="fa-solid fa-user"></i></div><span class="nav-item-label">Profile</span></button>
+
+    <div class="sidebar-label">People &amp; Classes</div>
+    <a class="nav-item" href="{{ coordinator_dashboard_url }}demographics/" onclick="showView('demographics')"><div class="nav-item-icon"><i class="fa-solid fa-users-viewfinder"></i></div><span class="nav-item-label">Demographics</span></a>
     
-    <div class="sidebar-label">Academic Directory</div>
+    <div class="sidebar-label">Academic Setup</div>
     {% if perms.academic_structure.view_academic_year or perms.academic_structure.view_section_custom or perms.academic_structure.view_subject_custom %}
     <a class="nav-item" href="{{ coordinator_dashboard_url }}schoolyear/" onclick="showView('schoolyear')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-day"></i></div><span class="nav-item-label">School Year</span></a>
     {% endif %}
+    <div class="sidebar-label">Classes &amp; Learning</div>
     {% if perms.virtual_classrooms.view_virtual_classroom %}
     <a class="nav-item" href="{{ coordinator_dashboard_url }}classrooms/" onclick="showView('classrooms')"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard-user"></i></div><span class="nav-item-label">Virtual Classrooms</span></a>
     {% endif %}
-    
-    <div class="sidebar-label">Teaching</div>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}materials/" onclick="showView('materials')"><div class="nav-item-icon"><i class="fa-solid fa-folder-open"></i></div><span class="nav-item-label">Material Repository</span></a>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}assessments/" onclick="showView('assessments')"><div class="nav-item-icon"><i class="fa-solid fa-file-pen"></i></div><span class="nav-item-label">Assessment Repository</span></a>
     
-    <div class="sidebar-label">Insights</div>
+    <div class="sidebar-label">Reports</div>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}attendance/" onclick="showView('attendance')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-check"></i></div><span class="nav-item-label">Attendance</span></a>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}performance/" onclick="showView('performance')"><div class="nav-item-icon"><i class="fa-solid fa-chart-bar"></i></div><span class="nav-item-label">Student Performance</span></a>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}analytics/" onclick="showView('analytics')"><div class="nav-item-icon"><i class="fa-solid fa-chart-pie"></i></div><span class="nav-item-label">Analytics & Reports</span></a>
-    <a class="nav-item" href="{{ coordinator_dashboard_url }}demographics/" onclick="showView('demographics')"><div class="nav-item-icon"><i class="fa-solid fa-users-viewfinder"></i></div><span class="nav-item-label">Demographics</span></a>
     
-    <div class="sidebar-label">Communication</div>
+    <div class="sidebar-label">Communication &amp; Activity</div>
     <a class="nav-item" href="{{ coordinator_dashboard_url }}announcements/" onclick="showView('announcements')"><div class="nav-item-icon"><i class="fa-solid fa-bullhorn"></i></div><span class="nav-item-label">Announcements</span></a>
     
     <div class="sidebar-label">Settings</div>
@@ -1125,6 +1131,13 @@ html,body{ width:100%; overflow-x:hidden; }
             <input class="form-control" id="vcSearch" type="search" placeholder="Search class, subject, or teacher..." aria-label="Search virtual classrooms by class, subject, or teacher" style="width:260px;" oninput="renderVCTable()">
             <select class="form-control" id="vcGradeFilter" style="width:170px;" onchange="renderVCTable()">
               <option value="">All Grade Levels</option>
+              <option value="Kinder">Kinder</option>
+              <option value="Grade 1">Grade 1</option>
+              <option value="Grade 2">Grade 2</option>
+              <option value="Grade 3">Grade 3</option>
+              <option value="Grade 4">Grade 4</option>
+              <option value="Grade 5">Grade 5</option>
+              <option value="Grade 6">Grade 6</option>
               <option value="Grade 7">Grade 7</option>
               <option value="Grade 8">Grade 8</option>
               <option value="Grade 9">Grade 9</option>
@@ -1237,7 +1250,7 @@ html,body{ width:100%; overflow-x:hidden; }
         <div class="modal-sub">Sections organize students within a grade level for a given Academic Year.</div>
         <div class="form-group"><label class="form-label">Section Name</label><input class="form-control" id="sectionNameInput" placeholder="e.g. Grade 10 – Charity" data-required data-minlen="2" data-maxlength="80"></div>
         <div class="form-row-2">
-          <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="sectionGradeInput"><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
+          <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="sectionGradeInput"><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
           <div class="form-group"><label class="form-label">Academic Year</label><select class="form-control" id="sectionYearInput"></select></div>
         </div>
         <div class="form-group"><label class="form-label">Adviser <span style="font-weight:400;color:var(--gray-400);">(optional)</span></label><select class="form-control" id="sectionAdviserInput"><option>— None assigned —</option></select></div>
@@ -1255,7 +1268,7 @@ html,body{ width:100%; overflow-x:hidden; }
         <div class="modal-sub">Subjects are the basis for every Virtual Classroom created within an Academic Year.</div>
         <div class="form-group"><label class="form-label">Subject Name</label><input class="form-control" id="subjectNameInput" placeholder="e.g. Practical Research 2" data-required data-minlen="2" data-maxlength="100"></div>
         <div class="form-row-2">
-          <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="subjectGradeInput"><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
+          <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="subjectGradeInput"><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
           <div class="form-group"><label class="form-label">Type</label><select class="form-control" id="subjectTypeInput"><option>Core</option><option>Elective</option></select></div>
         </div>
         <div class="form-group"><label class="form-label">Academic Year</label><select class="form-control" id="subjectYearInput"></select></div>
@@ -1302,7 +1315,7 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="card">
         <div class="card-body">
           <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-            <select class="form-control" id="repoGradePage" style="width:130px;max-width:100%;" onchange="renderMaterials()"><option value="">All Grades</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+            <select class="form-control" id="repoGradePage" style="width:130px;max-width:100%;" onchange="renderMaterials()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
             <select class="form-control" id="repoSubjectPage" style="width:170px;max-width:100%;" onchange="renderMaterials()"><option value="">All Subjects</option></select>
             <select class="form-control" id="repoTypePage" style="width:150px;max-width:100%;" onchange="renderMaterials()">
               <option value="all">All Types</option><option value="pdf">PDF</option><option value="ppt">Presentation</option><option value="doc">Word Doc</option><option value="vid">Video</option><option value="img">Image</option><option value="aud">Audio</option><option value="lnk">Link</option>
@@ -1335,7 +1348,7 @@ html,body{ width:100%; overflow-x:hidden; }
         <div class="card-header"><div class="card-title"><i class="fa-solid fa-file-pen" style="color:var(--blue);"></i> Assessment Repository</div><span class="vo-tag"><i class="fa-solid fa-eye"></i> View Only</span></div>
         <div class="card-body">
           <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-            <select class="form-control" id="assessRepoGradePage" style="width:130px;max-width:100%;" onchange="renderAssessmentsTable()"><option value="">All Grades</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+            <select class="form-control" id="assessRepoGradePage" style="width:130px;max-width:100%;" onchange="renderAssessmentsTable()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
             <select class="form-control" id="assessRepoTypePage" style="width:170px;max-width:100%;" onchange="renderAssessmentsTable()"><option value="">All Types</option></select>
             <select class="form-control" id="assessRepoStatusPage" style="width:140px;max-width:100%;" onchange="renderAssessmentsTable()"><option value="">All Status</option><option>Graded</option><option>Pending</option></select>
             <input class="form-control" id="assessRepoSearchPage" placeholder="Search assessment..." style="flex:1;min-width:220px" oninput="renderAssessmentsTable()">
@@ -1778,7 +1791,9 @@ function renderVCTable() {
   const grade = gEl ? gEl.value : '';
   const rows = [];
   vcData.forEach((v, i) => {
-    if (grade && String(v.grade || '') !== grade) return;
+    if (grade && (grade === 'Kinder'
+      ? !/^KINDER\b/i.test(String(v.section || ''))
+      : String(v.grade || '') !== grade)) return;
     if (q) {
       const haystack = [v.name, v.subject, v.teacher, v.section, v.grade, v.track, v.type]
         .join(' ')
@@ -2022,7 +2037,9 @@ function renderMaterials(filter) {
   }
 
   const items = all.filter(r =>
-    (!grade || parseInt(String(r.grade_level || r.gradeLevel || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10)) &&
+    (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(r.subject || ''))
+      : parseInt(String(r.grade_level || r.gradeLevel || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10))) &&
     (!subject || r.subject === subject) &&
     (type === 'all' || !type || r.type === type) &&
     (!q || [r.title, r.topic, r.subject, r.meta, r.uploaded_by].join(' ').toLowerCase().includes(q))
@@ -2332,7 +2349,9 @@ function renderAssessmentsTable(){
   const status = document.getElementById('assessRepoStatusPage')?.value || '';
 
   const items = rows.filter(r =>
-    (!grade || parseInt(String(r.grade || r.gradeLevel || (String(r.cls || r.class || '').match(/(?:grade\s*|\bG)(\d+)/i) || [])[1] || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10)) &&
+    (!grade || (grade === 'Kinder'
+      ? /kindergarten/i.test(String(r.subject || ''))
+      : parseInt(String(r.grade || r.gradeLevel || (String(r.cls || r.class || '').match(/(?:grade\s*|\bG)(\d+)/i) || [])[1] || '').replace(/\D+/g, ''), 10) === parseInt(grade.replace(/\D+/g, ''), 10))) &&
     (!type || r.type === type) &&
     (!status || r.status === status) &&
     (!q || [r.title, r.type, r.teacher, r.cls].join(' ').toLowerCase().includes(q))
@@ -2764,7 +2783,7 @@ refreshACNotifications();
   .sidebar,.sidebar:hover,body.sidebar-expanded .sidebar{width:var(--sidebar-w) !important;padding:16px 10px;transform:translateX(-110%);box-shadow:4px 0 32px rgba(17,17,17,0.4) !important;transition:transform var(--transition),width var(--transition)}
   .sidebar.mobile-open{transform:translateX(0)}
   .sidebar-section-label,.sidebar:hover .sidebar-section-label,body.sidebar-expanded .sidebar .sidebar-section-label{opacity:1}
-  .nav-item{padding:10px 12px;gap:12px;justify-content:flex-start}
+  .nav-item{padding:7px 12px;gap:12px;justify-content:flex-start}
   .nav-item-icon{width:18px;min-width:18px}
   .nav-item-label,.sidebar:hover .nav-item-label,.sidebar.mobile-open .nav-item-label,body.sidebar-expanded .sidebar .nav-item-label,.sidebar:hover .nav-item span,.sidebar.mobile-open .nav-item span,body.sidebar-expanded .sidebar .nav-item span{opacity:1 !important;max-width:200px}
   .nav-item-badge,.sidebar:hover .nav-item-badge,body.sidebar-expanded .sidebar .nav-item-badge{opacity:1}
@@ -2904,7 +2923,7 @@ header{ background:linear-gradient(90deg,var(--header-bg),#b45309); }
 /* ---------- Touch-friendly hit areas (phones/tablets) ---------- */
 @media (hover:none),(pointer:coarse){
   .icon-btn,.dark-toggle,.hamburger-btn{ width:42px; height:42px; border-radius:11px; }
-  .nav-item{ padding:12px 0; }
+  .nav-item{ padding:9px 0; }
   .btn{ padding-top:11px; padding-bottom:11px; }
   .form-control,select.form-control,input[type="search"],.search-bar,.search-input{ min-height:44px; }
 }
@@ -3655,5 +3674,6 @@ window.csrfToken = (function () {
 {{ menu_permission_codenames|json_script:"menu-permission-codenames" }}
 <script src="{% static 'js/menu_permissions.js' %}" defer></script>
 <script src="{% static 'js/refresh_state.js' %}?v=1"></script>
+{% include "feedback/widget.html" %}
 </body>
 </html>

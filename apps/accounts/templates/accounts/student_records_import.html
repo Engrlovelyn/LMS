@@ -1,32 +1,64 @@
 {% extends "base.html" %}
 {% block title %}Bulk Import Student Records{% endblock %}
+{% block extra_head %}
+<style>
+  .student-import-page{max-width:1180px;margin:0 auto}
+  .student-import-page .page-header{align-items:center}
+  .student-import-page .page-title{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(22px,2.4vw,30px);font-weight:800;letter-spacing:-.7px}
+  .student-import-page .page-actions{display:flex;gap:9px;flex-wrap:wrap}
+  .import-intro{display:flex;align-items:flex-start;gap:14px}
+  .import-intro-icon{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:14px;background:var(--light-blue);color:var(--navy);font-size:19px}
+  .import-card{overflow:hidden}
+  .import-card .card-header{padding:18px 22px}
+  .import-card .card-body{padding:22px}
+  .import-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .import-fields .form-group:last-child{grid-column:1/-1}
+  .import-fields input[type=file]{padding:14px;border:1px dashed var(--gray-400);border-radius:12px;background:var(--accent);cursor:pointer}
+  .import-fields input[type=file]:hover{border-color:var(--blue)}
+  .import-actions{padding-top:18px;border-top:1px solid var(--gray-100);margin-top:4px}
+  .format-card .card-body{display:flex;gap:14px;align-items:flex-start}
+  .format-card .card-body>i{color:var(--blue);font-size:18px;margin-top:2px}
+  .format-card p{margin:0;line-height:1.8}
+  .import-errors{margin-bottom:16px}
+  @media(max-width:700px){.student-import-page .page-header{align-items:flex-start}.import-fields{grid-template-columns:1fr}.import-fields .form-group:last-child{grid-column:auto}.import-card .card-header,.import-card .card-body{padding:16px}}
+</style>
+{% endblock %}
 {% block content %}
+<div class="student-import-page">
 <div class="page-header">
-  <div>
+  <div class="import-intro">
+    <div class="import-intro-icon"><i class="fa-solid fa-file-import"></i></div>
+    <div>
     <h1 class="page-title">Bulk Import Student Records</h1>
-    <p class="page-sub">Import students from a CSV file into a section for the active year.</p>
+    <p class="page-sub">Validate and import student records from an Excel or CSV file.</p>
+    </div>
   </div>
-  <a class="btn btn-outline" href="{% url 'accounts:student_record_list' %}">
-    <i class="fa-solid fa-arrow-left"></i> Back to Student Records
-  </a>
+  <div class="page-actions">
+    <a class="btn btn-outline" href="{% url 'accounts:student_import_template' %}">
+      <i class="fa-solid fa-file-excel"></i> Download Excel Template
+    </a>
+    <a class="btn btn-outline" href="{% url 'accounts:student_record_list' %}">
+      <i class="fa-solid fa-arrow-left"></i> Back
+    </a>
+  </div>
 </div>
 
-<div class="card">
+<div class="card import-card">
   <div class="card-header">
-    <div class="card-title"><i class="fa-solid fa-file-csv"></i> CSV Import</div>
+    <div class="card-title"><i class="fa-solid fa-file-excel"></i> Excel/CSV Import</div>
   </div>
   <div class="card-body">
     <form method="post" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}
-      <div class="messages">
+      <div class="messages import-errors">
         {% for error in form.non_field_errors %}
         <div class="message error"><i class="fa-solid fa-circle-info"></i>{{ error }}</div>
         {% endfor %}
       </div>
       {% endif %}
 
-      <div class="form-row">
+      <div class="form-row import-fields">
         {% for field in form %}
         <div class="form-group">
           <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -35,42 +67,54 @@
           <div class="help-text">{{ field.help_text }}</div>
           {% endif %}
           {% for error in field.errors %}
-          <div class="help-text">{{ error }}</div>
+          <div class="help-text" style="color:var(--danger);">{{ error }}</div>
           {% endfor %}
         </div>
         {% endfor %}
       </div>
 
-      <div class="form-actions">
+      <div class="form-actions import-actions">
         <a class="btn btn-outline" href="{% url 'accounts:student_record_list' %}">Cancel</a>
-        <button type="submit" class="btn btn-primary">
-          <i class="fa-solid fa-file-import"></i> Import Students
+        {% if report.preview %}
+        <button type="submit" name="action" value="confirm" class="btn btn-primary">
+          <i class="fa-solid fa-file-import"></i> Confirm Import
         </button>
+        {% else %}
+        <button type="submit" name="action" value="validate" class="btn btn-primary">
+          <i class="fa-solid fa-list-check"></i> Validate File
+        </button>
+        {% endif %}
       </div>
     </form>
   </div>
 </div>
 
-<div class="card">
+<div class="card format-card">
   <div class="card-header">
-    <div class="card-title"><i class="fa-solid fa-circle-info"></i> CSV Format</div>
+    <div class="card-title"><i class="fa-solid fa-circle-info"></i> File Format</div>
   </div>
   <div class="card-body">
-    <p class="help-text">The CSV header must contain: <code>lrn, first_name, last_name, middle_initial, suffix, birthdate, sex, email, contact_number, address, guardian_name, guardian_email, guardian_contact_number</code>. Only <code>lrn</code>, <code>first_name</code> and <code>last_name</code> are required per row. Blank emails become <code>lrn@student.sanvicente.edu.ph</code>. Duplicate LRN or email rows are skipped.</p>
+    <p class="help-text">Use the downloaded Excel template. Supported headers are <code>lrn, first_name, last_name, middle_initial, suffix, birthdate, sex, email, contact_number, address, guardian_name, guardian_email, guardian_contact_number</code>. <code>lrn</code>, <code>first_name</code>, and <code>last_name</code> are required. Use birthdates in <code>YYYY-MM-DD</code> format.</p>
   </div>
 </div>
 
 {% if report %}
 <div class="card">
   <div class="card-header">
-    <div class="card-title"><i class="fa-solid fa-clipboard-list"></i> Import Results</div>
+    <div class="card-title"><i class="fa-solid fa-clipboard-list"></i>
+      {% if report.preview %}Validation Summary{% else %}Import Results{% endif %}
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
       <tbody>
+        {% if report.preview %}
+        <tr><th>Valid rows</th><td>{{ report.valid_preview }}</td></tr>
+        <tr><th>Invalid rows</th><td>{{ report.invalid }}</td></tr>
+        {% elif report.confirmed %}
         <tr><th>Created</th><td>{{ report.created }}</td></tr>
-        <tr><th>Skipped (duplicates / not found)</th><td>{{ report.skipped }}</td></tr>
-        <tr><th>Errors</th><td>{{ report.errors|length }}</td></tr>
+        <tr><th>Rejected</th><td>{{ report.invalid }}</td></tr>
+        {% endif %}
         {% if report.email_failed %}
         <tr><th>Email send failures</th><td>{{ report.email_failed }}</td></tr>
         {% endif %}
@@ -82,15 +126,22 @@
     <div class="message warning"><i class="fa-solid fa-triangle-exclamation"></i> {{ report.email_failed }} account(s) were created but their verification email failed to send. Check server logs and email settings, then resend.</div>
   </div>
   {% endif %}
-  {% if report.errors %}
+  {% if report.rejected_rows %}
   <div class="card-body">
+    <p><strong>Rejected rows</strong></p>
     <ul>
-      {% for error in report.errors %}
-      <li class="help-text">{{ error }}</li>
+      {% for item in report.rejected_rows %}
+      <li class="help-text">Row {{ item.row }}: {{ item.reason }}</li>
       {% endfor %}
     </ul>
+    {% if report.confirmed %}
+    <a class="btn btn-outline" href="{% url 'accounts:student_import_rejected_download' %}">
+      <i class="fa-solid fa-download"></i> Download Rejected Rows
+    </a>
+    {% endif %}
   </div>
   {% endif %}
 </div>
 {% endif %}
+</div>
 {% endblock %}

@@ -683,6 +683,7 @@ def promote_students(request):
         moved_student_ids = set()
         enrollments = VirtualClassroomEnrollment.objects.filter(
             virtual_classroom__section=source,
+            virtual_classroom__status=VirtualClassroom.STATUS_ACTIVE,
             status=VirtualClassroomEnrollment.STATUS_ACTIVE,
         ).select_related("virtual_classroom")
         for enrollment in enrollments:

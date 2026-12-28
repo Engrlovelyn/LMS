@@ -96,6 +96,10 @@ class Assessment(models.Model):
     available_at = models.DateTimeField(
         null=True, blank=True, help_text="When the assessment becomes visible/available to students."
     )
+    auto_release = models.BooleanField(
+        default=True,
+        help_text="Release to students automatically when the scheduled opening time arrives.",
+    )
     submission_deadline = models.DateTimeField()
     time_limit_minutes = models.PositiveSmallIntegerField(default=60)
     passing_score_percentage = models.PositiveSmallIntegerField(default=60)

@@ -5,7 +5,7 @@
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.academic_structure.models import Section, StudentEnrollment, Subject
@@ -36,6 +36,25 @@ def teacher_conflict_in_section(section, teacher, exclude_classroom=None):
     if exclude_classroom is not None and exclude_classroom.pk:
         clashes = clashes.exclude(pk=exclude_classroom.pk)
     return clashes.order_by("id").first()
+
+
+def schedule_conflict(
+    *, academic_year, section, teacher, day, start_time, end_time,
+    exclude_classroom=None,
+):
+    """Return an active classroom that overlaps this section or teacher."""
+    if not all((academic_year, section, day, start_time, end_time)):
+        return None
+    clashes = VirtualClassroom.objects.filter(
+        academic_year=academic_year,
+        status=VirtualClassroom.STATUS_ACTIVE,
+        schedule_day=day,
+        schedule_start_time__lt=end_time,
+        schedule_end_time__gt=start_time,
+    ).filter(Q(section=section) | Q(teacher=teacher) if teacher else Q(section=section))
+    if exclude_classroom is not None and exclude_classroom.pk:
+        clashes = clashes.exclude(pk=exclude_classroom.pk)
+    return clashes.select_related("subject", "section", "teacher").order_by("id").first()
 
 
 def pick_section_teacher(section, preferred=None, exclude_classroom=None):
@@ -174,9 +193,8 @@ def normalize_grading_period(value):
     Accepts every shape the dashboards and imports send -- ``1ST_TRIMESTER``,
     ``1st Trimester``, ``Trimester 1``, ``First Trimester`` -- and collapses
     the generic format names (``Quarter``/``Semester``/``Trimester``) to an
-    empty period. That keeps the ``unique_vc_per_subject_section_year_period``
-    constraint meaningful and stops the registrar's localStorage bridge from
-    duplicating every year-long classroom on each save.
+    empty period. Classroom identity is independent of this value; it only
+    tells reports and new assessments which grading term is currently open.
     """
     text = str(value or "").strip()
     if not text:
@@ -253,6 +271,9 @@ def create_virtual_classroom(
     teacher=None,
     grading_period="",
     schedule="",
+    schedule_day="",
+    schedule_start_time=None,
+    schedule_end_time=None,
     theme_color=None,
     auto_enroll=True,
 ):
@@ -260,9 +281,8 @@ def create_virtual_classroom(
 
     Returns ``(classroom, created)``. Raises ``ValidationError`` when a
     required field is missing or the section/subject/teacher do not fit. The
-    create is idempotent on (subject, section, year, period): posting the same
-    classroom twice updates it instead of failing on the unique constraint or
-    creating a duplicate.
+    A classroom is reused for the same subject, section, and year across grading
+    periods, keeping its roster and history attached to one classroom ID.
     """
     if academic_year is None:
         raise ValidationError("Select an academic year.")
@@ -284,8 +304,14 @@ def create_virtual_classroom(
         subject=subject,
         section=section,
         academic_year=academic_year,
-        grading_period=period,
+        status=VirtualClassroom.STATUS_ACTIVE,
     ).first()
+    if existing is None:
+        existing = VirtualClassroom.objects.filter(
+            subject=subject,
+            section=section,
+            academic_year=academic_year,
+        ).order_by("pk").first()
 
     if teacher is not None:
         clash = teacher_conflict_in_section(
@@ -311,6 +337,44 @@ def create_virtual_classroom(
             exclude_classroom=existing,
         )
 
+    schedule_day = str(schedule_day or "").strip()
+    has_schedule = bool(schedule_day or schedule_start_time or schedule_end_time)
+    if has_schedule and not all((schedule_day, schedule_start_time, schedule_end_time)):
+        raise ValidationError("Choose a schedule day, start time, and end time.")
+    if has_schedule and schedule_start_time >= schedule_end_time:
+        raise ValidationError("The schedule end time must be later than the start time.")
+    if has_schedule:
+        clash = schedule_conflict(
+            academic_year=academic_year,
+            section=section,
+            teacher=teacher,
+            day=schedule_day,
+            start_time=schedule_start_time,
+            end_time=schedule_end_time,
+            exclude_classroom=existing,
+        )
+        if clash is not None:
+            owner = "the same section" if clash.section_id == section.pk else "the same teacher"
+            raise ValidationError(
+                "Schedule conflict: {} is already scheduled for {} at {}–{} in {} ({})."
+                .format(
+                    clash.subject.name,
+                    clash.schedule_day,
+                    clash.schedule_start_time.strftime("%I:%M %p").lstrip("0"),
+                    clash.schedule_end_time.strftime("%I:%M %p").lstrip("0"),
+                    clash.section.name,
+                    owner,
+                )
+            )
+
+    schedule_label = str(schedule or "").strip()
+    if has_schedule:
+        schedule_label = "{} · {}–{}".format(
+            schedule_day,
+            schedule_start_time.strftime("%I:%M %p").lstrip("0"),
+            schedule_end_time.strftime("%I:%M %p").lstrip("0"),
+        )
+
     created = existing is None
     if created:
         classroom = VirtualClassroom.objects.create(
@@ -319,17 +383,27 @@ def create_virtual_classroom(
             academic_year=academic_year,
             grading_period=period,
             teacher=teacher,
-            schedule=str(schedule or "").strip(),
+            schedule=schedule_label,
+            schedule_day=schedule_day,
+            schedule_start_time=schedule_start_time,
+            schedule_end_time=schedule_end_time,
             theme_color=theme_color or "#4F46E5",
         )
     else:
         classroom = existing
+        classroom.grading_period = period
+        classroom.status = VirtualClassroom.STATUS_ACTIVE
         if teacher is not None:
             classroom.teacher = teacher
         if theme_color:
             classroom.theme_color = theme_color
         if schedule:
             classroom.schedule = str(schedule).strip()
+        if has_schedule:
+            classroom.schedule = schedule_label
+            classroom.schedule_day = schedule_day
+            classroom.schedule_start_time = schedule_start_time
+            classroom.schedule_end_time = schedule_end_time
         classroom.save()
 
     populate_classroom_defaults(classroom, auto_enroll=auto_enroll)

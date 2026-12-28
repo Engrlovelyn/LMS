@@ -25,6 +25,10 @@
   </div>
 </div>
 
+{% if is_read_only %}
+<div class="message info"><i class="fa-solid fa-lock"></i> This classroom is archived and read-only. Existing materials, submissions, and attendance are preserved.</div>
+{% endif %}
+
 <div class="classroom-header" style="background:linear-gradient(135deg,{{ classroom.theme_color }},{{ classroom.theme_color }}cc){% if classroom.background_image %},url('{{ classroom.background_image.url }}'){% endif %};background-size:cover;background-position:center;">
   <h2>{{ classroom.subject.name }}</h2>
   <p>{{ classroom.section }} &middot; {{ classroom.subject }} &middot; {{ classroom.academic_year.label }}</p>
@@ -52,26 +56,26 @@
     <div class="card-header">
       <div class="card-title"><i class="fa-solid fa-users" style="color:var(--blue)"></i> Student Roster</div>
       <div class="page-actions">
-      {% if perms.accounts.bulk_import_students_to_vc %}
+      {% if not is_read_only and perms.accounts.bulk_import_students_to_vc %}
         <a class="btn btn-outline btn-sm" href="{% url 'accounts:vc_students_import' classroom.pk %}"><i class="fa-solid fa-file-csv"></i> Import CSV</a>
       {% endif %}
-      {% if perms.virtual_classrooms.enroll_students_to_vc %}
+      {% if not is_read_only and perms.virtual_classrooms.enroll_students_to_vc %}
         <a class="btn btn-primary btn-sm" href="{% url 'classrooms:classroom_enroll' classroom.pk %}"><i class="fa-solid fa-user-plus"></i> Enroll Students</a>
-      {% elif perms.virtual_classrooms.add_student_to_class %}
+      {% elif not is_read_only and perms.virtual_classrooms.add_student_to_class %}
         <a class="btn btn-primary btn-sm" href="{% url 'classrooms:classroom_add_student' classroom.pk %}"><i class="fa-solid fa-user-plus"></i> Add Student</a>
       {% endif %}
       </div>
     </div>
     <div class="table-wrap">
       <table class="data-table">
-        <thead><tr><th>LRN</th><th>Name</th><th>Status</th>{% if perms.virtual_classrooms.archive_student_from_class %}<th>Actions</th>{% endif %}</tr></thead>
+        <thead><tr><th>LRN</th><th>Name</th><th>Status</th>{% if not is_read_only and perms.virtual_classrooms.archive_student_from_class %}<th>Actions</th>{% endif %}</tr></thead>
         <tbody>
           {% for e in enrollments %}
           <tr>
             <td>{{ e.student.lrn }}</td>
             <td>{{ e.student.last_name }}, {{ e.student.first_name }} {{ e.student.middle_initial }}</td>
             <td><span class="pill active">Active</span></td>
-            {% if perms.virtual_classrooms.archive_student_from_class %}
+            {% if not is_read_only and perms.virtual_classrooms.archive_student_from_class %}
             <td>
               <form method="post" action="{% url 'classrooms:classroom_remove_student' classroom.pk e.pk %}" onsubmit="return confirm('Remove this student from the classroom?');">
                 {% csrf_token %}
@@ -81,7 +85,7 @@
             {% endif %}
           </tr>
           {% empty %}
-          <tr><td colspan="{% if perms.virtual_classrooms.archive_student_from_class %}4{% else %}3{% endif %}">
+          <tr><td colspan="{% if not is_read_only and perms.virtual_classrooms.archive_student_from_class %}4{% else %}3{% endif %}">
             <div class="empty-state"><i class="fa-solid fa-users"></i><p>No students enrolled yet.</p></div>
           </td></tr>
           {% endfor %}
@@ -246,7 +250,7 @@
   <div class="card">
     <div class="card-header">
       <div class="card-title"><i class="fa-solid fa-calendar-check" style="color:var(--blue)"></i> Attendance Records</div>
-      {% if perms.attendance.record_class_attendance %}
+      {% if not is_read_only and perms.attendance.record_class_attendance %}
         <a class="btn btn-primary btn-sm" href="{% url 'attendance:record_attendance' classroom.pk %}"><i class="fa-solid fa-plus"></i> Take Attendance</a>
       {% endif %}
     </div>
@@ -276,7 +280,7 @@
   <div class="card">
     <div class="card-header">
       <div class="card-title"><i class="fa-solid fa-bullhorn" style="color:var(--blue)"></i> Announcements</div>
-      {% if perms.communication.post_class_announcement %}
+      {% if not is_read_only and perms.communication.post_class_announcement %}
         <a class="btn btn-primary btn-sm" href="{% url 'communication:class_announcement_add_for' classroom.pk %}"><i class="fa-solid fa-plus"></i> Post</a>
       {% endif %}
     </div>
@@ -299,7 +303,7 @@
   <div class="card">
     <div class="card-header">
       <div class="card-title"><i class="fa-solid fa-comments" style="color:var(--blue)"></i> Class Messages</div>
-      {% if perms.communication.send_group_messaging %}
+      {% if not is_read_only and perms.communication.send_group_messaging %}
       <a class="btn btn-outline btn-sm" href="{% url 'communication:group_message_thread' classroom.pk %}"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Thread</a>
       {% endif %}
     </div>
@@ -322,7 +326,7 @@
             <div class="empty-state"><i class="fa-solid fa-comments"></i><p>No class messages yet. Say hello to your class!</p></div>
             {% endfor %}
           </div>
-          {% if perms.communication.send_group_messaging %}
+          {% if not is_read_only and perms.communication.send_group_messaging %}
           <form method="post" action="{% url 'communication:group_message_thread' classroom.pk %}" enctype="multipart/form-data" class="msg-input-area" id="classMsgForm">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path|urlencode }}">
@@ -339,7 +343,7 @@
     </div>
     </div>
 
-    {% if perms.communication.send_private_message %}
+    {% if not is_read_only and perms.communication.send_private_message %}
     <div class="card">
       <div class="card-header">
         <div class="card-title"><i class="fa-solid fa-user-group" style="color:var(--blue)"></i> Personal Messages</div>

@@ -4,10 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}SVI LMS{% endblock %}</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="{% static 'js/chart.umd.min.js' %}"></script>
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v={% now 'U' %}">
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=6">
 <link rel="stylesheet" href="{% static 'css/empty_state.css' %}?v={% now 'U' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}?v={% now 'U' %}">
 <script src="{% static 'js/app.js' %}?v={% now 'U' %}"></script>
@@ -54,6 +56,7 @@
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label|default:user_role|default:"User" }}{% if user.email %} &middot; {{ user.email }}{% endif %}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="showToast('Opening profile settings...','success');closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     {% if perms.system_settings.configure_system_settings or user.is_superuser %}
     <a class="profile-menu-item" href="{% url 'settings:index' %}"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</a>
@@ -90,6 +93,9 @@
       {% endif %}
       {% if perms.accounts.view_student_record or user.is_superuser %}
       <a class="nav-item" href="{% url 'accounts:student_record_list' %}"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Student Records</span></a>
+      {% if perms.accounts.bulk_import_student_records or user.is_superuser %}
+      <a class="nav-item" href="{% url 'accounts:student_records_import' %}"><div class="nav-item-icon"><i class="fa-solid fa-file-excel"></i></div><span class="nav-item-label">Bulk Import Student Records</span></a>
+      {% endif %}
       {% endif %}
       {% if perms.accounts.role_based_access_control or user.is_superuser %}
       <a class="nav-item" href="{% url 'accounts:role_assignment_list' %}"><div class="nav-item-icon"><i class="fa-solid fa-user-shield"></i></div><span class="nav-item-label">Role Assignments</span></a>
@@ -206,6 +212,8 @@ window.csrfToken = (function () {
   return el ? el.value : '';
 })();
 </script>
+
+{% include "feedback/widget.html" %}
 
 {% block extra_js %}{% endblock %}
 <script>

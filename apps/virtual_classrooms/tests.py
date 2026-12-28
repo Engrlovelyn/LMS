@@ -1,18 +1,25 @@
 import json
+import importlib
 from datetime import date
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.db import IntegrityError
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 
 from apps.academic_structure.models import AcademicYear, Section, Subject
+from apps.attendance.models import AttendanceSession
+from apps.communication.models import ClassAnnouncement
 from apps.dashboards.context import assistant_principal_context, registrar_context
 from apps.virtual_classrooms.forms import VirtualClassroomForm
 from apps.virtual_classrooms.models import VirtualClassroom
+from apps.teaching_learning.models import Topic
 from apps.virtual_classrooms.services import (
+    create_virtual_classroom,
     pick_section_teacher,
     teacher_conflict_in_section,
 )
@@ -41,25 +48,28 @@ class VirtualClassroomConstraintTestCase(TestCase):
         )
         self.teacher = User.objects.create_user(email="teacher@test.ph", password="pass")
 
-    def test_distinct_grading_periods_allowed(self):
-        vc1 = VirtualClassroom.objects.create(
+    def test_next_grading_period_reuses_the_same_classroom(self):
+        first, created = create_virtual_classroom(
             academic_year=self.year,
             section=self.section,
             subject=self.subject,
             teacher=self.teacher,
             grading_period="1ST_TRIMESTER",
         )
-        vc2 = VirtualClassroom.objects.create(
+        second, created_again = create_virtual_classroom(
             academic_year=self.year,
             section=self.section,
             subject=self.subject,
             teacher=self.teacher,
             grading_period="2ND_TRIMESTER",
         )
-        self.assertEqual(VirtualClassroom.objects.count(), 2)
-        self.assertNotEqual(vc1.pk, vc2.pk)
+        self.assertTrue(created)
+        self.assertFalse(created_again)
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(second.grading_period, "2ND_TRIMESTER")
+        self.assertEqual(VirtualClassroom.objects.filter(status="active").count(), 1)
 
-    def test_duplicate_subject_section_year_period_rejected(self):
+    def test_second_active_classroom_for_same_subject_section_year_rejected(self):
         VirtualClassroom.objects.create(
             academic_year=self.year,
             section=self.section,
@@ -73,8 +83,47 @@ class VirtualClassroomConstraintTestCase(TestCase):
                 section=self.section,
                 subject=self.subject,
                 teacher=self.teacher,
-                grading_period="1ST_TRIMESTER",
+                grading_period="2ND_TRIMESTER",
             )
+
+    def test_archived_classroom_topics_and_announcements_merge_into_active_room(self):
+        active = VirtualClassroom.objects.create(
+            academic_year=self.year,
+            section=self.section,
+            subject=self.subject,
+            teacher=self.teacher,
+            grading_period="2ND_TRIMESTER",
+            status=VirtualClassroom.STATUS_ACTIVE,
+        )
+        archived = VirtualClassroom.objects.create(
+            academic_year=self.year,
+            section=self.section,
+            subject=self.subject,
+            teacher=self.teacher,
+            grading_period="1ST_TRIMESTER",
+            status=VirtualClassroom.STATUS_ARCHIVED,
+        )
+        topic = Topic.objects.create(
+            virtual_classroom=archived, name="First Trimester Topic", order=1
+        )
+        announcement = ClassAnnouncement.objects.create(
+            virtual_classroom=archived,
+            posted_by=self.teacher,
+            title="First Trimester Notice",
+            content="Keep this notice with the continuing classroom.",
+        )
+
+        migration = importlib.import_module(
+            "apps.virtual_classrooms.migrations.0010_merge_archived_classroom_content"
+        )
+        migration.merge_classroom_content(
+            apps, type("SchemaEditorContext", (), {"connection": connection})()
+        )
+
+        topic.refresh_from_db()
+        announcement.refresh_from_db()
+        self.assertEqual(topic.virtual_classroom_id, active.pk)
+        self.assertEqual(announcement.virtual_classroom_id, active.pk)
 
     def test_classroom_form_exposes_grade_and_year_for_dependent_subject_filtering(self):
         form = VirtualClassroomForm()
@@ -86,6 +135,109 @@ class VirtualClassroomConstraintTestCase(TestCase):
         self.assertIn('data-year="{}"'.format(self.year.pk), section_html)
         self.assertIn('data-grade="11"', subject_html)
         self.assertIn('data-year="{}"'.format(self.year.pk), subject_html)
+
+
+class VirtualClassroomLifecycleTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("assign_role_permissions", verbosity=0)
+        cls.year = AcademicYear.objects.create(
+            label="2026-2027",
+            start_date=date(2026, 6, 1),
+            end_date=date(2027, 3, 31),
+            status=AcademicYear.STATUS_ACTIVE,
+        )
+        cls.section = Section.objects.create(
+            academic_year=cls.year, name="STEM-Newton", grade_level=11
+        )
+        cls.subject = Subject.objects.create(
+            academic_year=cls.year, name="Science 11", grade_level=11
+        )
+        cls.registrar = User.objects.create_user(
+            email="registrar-lifecycle@test.ph",
+            password="pass12345x",
+            status=User.Status.ACTIVE,
+        )
+        cls.registrar.groups.add(Group.objects.get_or_create(name="registrar")[0])
+        cls.classroom = VirtualClassroom.objects.create(
+            academic_year=cls.year,
+            section=cls.section,
+            subject=cls.subject,
+        )
+        cls.attendance_session = AttendanceSession.objects.create(
+            virtual_classroom=cls.classroom,
+            session_date=date(2026, 9, 1),
+            created_by=cls.registrar,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.registrar)
+
+    def test_archive_preserves_existing_attendance_and_reports_read_only_state(self):
+        response = self.client.post(
+            reverse("classrooms:classroom_archive", args=[self.classroom.pk]),
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "status": "archived"})
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.status, VirtualClassroom.STATUS_ARCHIVED)
+        self.assertTrue(
+            AttendanceSession.objects.filter(pk=self.attendance_session.pk).exists()
+        )
+
+    def test_archived_classroom_cannot_be_updated_or_enrolled(self):
+        self.classroom.status = VirtualClassroom.STATUS_ARCHIVED
+        self.classroom.save(update_fields=["status"])
+
+        self.assertEqual(
+            self.client.get(
+                reverse("classrooms:classroom_update", args=[self.classroom.pk])
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("classrooms:classroom_enroll", args=[self.classroom.pk])
+            ).status_code,
+            403,
+        )
+
+    def test_teacher_change_preserves_attendance_and_cannot_change_status(self):
+        teacher = User.objects.create_user(
+            email="new-teacher@test.ph",
+            password="pass12345x",
+            status=User.Status.ACTIVE,
+        )
+        teacher.groups.add(Group.objects.get_or_create(name="teacher")[0])
+        url = reverse("classrooms:classroom_update", args=[self.classroom.pk])
+
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("status", page.context["form"].fields)
+
+        response = self.client.post(
+            url,
+            {
+                "academic_year": self.year.pk,
+                "section": self.section.pk,
+                "subject": self.subject.pk,
+                "teacher": teacher.pk,
+                "grading_period": "",
+                "schedule": "",
+                "theme_color": "#4F46E5",
+                "status": VirtualClassroom.STATUS_ARCHIVED,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.teacher_id, teacher.pk)
+        self.assertEqual(self.classroom.status, VirtualClassroom.STATUS_ACTIVE)
+        self.assertTrue(
+            AttendanceSession.objects.filter(pk=self.attendance_session.pk).exists()
+        )
 
 
 class OneTeacherPerClassroomTestCase(TestCase):

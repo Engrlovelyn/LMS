@@ -224,6 +224,8 @@ class SubmitForm(forms.Form):
                             required=True,
                         )
                         self.fields[fname].widget.attrs["class"] = "form-control"
+                        self.fields[fname].widget.attrs["data-premise"] = str(premise)
+                        self.fields[fname].widget.attrs["data-match-question"] = str(question)
                     item_fields.append((item_key, [f"{base}_match_{i}" for i in range(len(premises))]))
                     continue
                 else:

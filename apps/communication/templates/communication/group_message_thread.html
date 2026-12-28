@@ -34,6 +34,9 @@
       {% endfor %}
     </div>
 
+    {% if is_read_only %}
+    <div class="message info"><i class="fa-solid fa-lock"></i> This classroom is archived and read-only.</div>
+    {% else %}
     <form method="post" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}
@@ -60,6 +63,7 @@
         </button>
       </div>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

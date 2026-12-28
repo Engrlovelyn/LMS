@@ -114,6 +114,9 @@ class ChatConsumer(WebsocketConsumer):
             if classroom is None or classroom not in self._classrooms():
                 self._error("You do not have access to this class chat.")
                 return
+            if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+                self._error("Archived classrooms are read-only.")
+                return
             msg = GroupMessage.objects.create(sender=user, virtual_classroom=classroom, content=body)
             from apps.communication.notifications import notify_group_message
 

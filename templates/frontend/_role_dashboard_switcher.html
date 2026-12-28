@@ -1,0 +1,10 @@
+{% if available_dashboards|length > 1 %}
+<div style="padding:10px 14px;border-bottom:1px solid var(--gray-100);">
+  <div style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gray-400);margin-bottom:6px;">Switch Dashboard</div>
+  {% for dashboard in available_dashboards %}
+  <a href="{{ dashboard.url }}" class="profile-menu-item" style="display:flex;align-items:center;gap:8px;padding:7px 2px;text-decoration:none;">
+    <i class="fa-solid fa-table-columns" style="width:16px;"></i>{{ dashboard.label }}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}

@@ -7,6 +7,19 @@ the same way, so the conversion lives here instead of being copy-pasted into
 each payload builder.
 """
 
+from django.core.cache import cache
+
+# Object storage (Cloudflare R2) reports ``FileField.size`` with a network
+# HEAD request. Dashboards call this for every material they render, so an
+# uncached call adds ~250 ms per file to each page load. Sizes never change for
+# a given stored object (uploads never overwrite: AWS_S3_FILE_OVERWRITE is
+# False), so they are safe to cache for a long time. Failures are cached only
+# briefly so a transient outage does not pin a missing size for a week.
+_RESOURCE_SIZE_CACHE_PREFIX = "lms:resource-size:"
+_RESOURCE_SIZE_CACHE_SECONDS = 60 * 60 * 24 * 7
+_RESOURCE_SIZE_ERROR_SECONDS = 60
+_RESOURCE_SIZE_MISSING = object()
+
 
 def human_size(num):
     """Return a file size as ``"512 B"`` / ``"1.5 KB"`` / ``"2.4 MB"``.
@@ -50,7 +63,21 @@ def resource_size_bytes(resource):
     file_field = getattr(resource, "file", None)
     if not file_field:
         return None
+
+    name = getattr(file_field, "name", "") or ""
+    cache_key = _RESOURCE_SIZE_CACHE_PREFIX + name if name else None
+    if cache_key:
+        cached = cache.get(cache_key, _RESOURCE_SIZE_MISSING)
+        if cached is not _RESOURCE_SIZE_MISSING:
+            return cached
+
     try:
-        return file_field.size
+        size = file_field.size
     except Exception:
+        if cache_key:
+            cache.set(cache_key, None, _RESOURCE_SIZE_ERROR_SECONDS)
         return None
+
+    if cache_key:
+        cache.set(cache_key, size, _RESOURCE_SIZE_CACHE_SECONDS)
+    return size

@@ -14,10 +14,12 @@ def assessment_window(assessment, now=None):
         return "closed"
     if assessment.lifecycle_stage == Assessment.STAGE_COMPLETED:
         return "closed"
-    if assessment.available_at and now < assessment.available_at:
-        return "upcoming"
     if assessment.submission_deadline and now >= assessment.submission_deadline:
         return "closed"
+    if not assessment.auto_release:
+        return "upcoming"
+    if assessment.available_at and now < assessment.available_at:
+        return "upcoming"
     return "available"
 
 

@@ -1,9 +1,15 @@
 from django.contrib import messages
 from django.db.models import Prefetch, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.urls import reverse
+from django.db import transaction
+import csv
+import io
+from datetime import datetime
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 
 from apps.academic_structure.models import AcademicYear, StudentEnrollment
 from apps.virtual_classrooms.models import VirtualClassroom, VirtualClassroomEnrollment
@@ -28,6 +34,7 @@ from .forms import (
     UserAccountUpdateForm,
     generate_password,
     parse_csv_rows,
+    parse_student_import_rows,
 )
 from .models import (
     ActivityLog,
@@ -66,14 +73,16 @@ def _make_student(email, password, profile_fields, section, academic_year, reque
     _send_verification_email ({"ok": True} if no mail was attempted or it was
     sent, {"ok": False, "message": ...} if the send failed).
     """
-    email = (email or "").strip().lower()
-    lrn = profile_fields.pop("lrn")
-    if not email:
-        email = f"{lrn}@student.sanvicente.edu.ph"
+    profile_fields = dict(profile_fields)
+    supplied_email = (email or "").strip().lower()
+    lrn = str(profile_fields.pop("lrn")).strip()
+    email = supplied_email or f"{lrn}@student.sanvicente.edu.ph"
 
     email_status = {"ok": True}
     student = StudentProfile.objects.filter(lrn=lrn).first()
     if student is None:
+        if User.objects.filter(email=email).exists():
+            raise ValueError("Email address is already assigned to another account")
         user = User(email=email, status=User.Status.PENDING_VERIFICATION)
         raw_password = password or generate_password()
         user.set_password(raw_password)
@@ -95,16 +104,29 @@ def _make_student(email, password, profile_fields, section, academic_year, reque
     else:
         for field, value in profile_fields.items():
             setattr(student, field, value)
-        student.user.email = email
-        student.user.save()
+        if supplied_email:
+            conflicting = User.objects.filter(email=supplied_email).exclude(pk=student.user_id).exists()
+            if conflicting:
+                raise ValueError("Email address is already assigned to another account")
+            if student.user.email != supplied_email:
+                student.user.email = supplied_email
+                student.user.save(update_fields=["email"])
         student.save()
 
     if section is not None and academic_year is not None:
-        StudentEnrollment.objects.get_or_create(
+        enrollment, _ = StudentEnrollment.objects.get_or_create(
             student=student,
             academic_year=academic_year,
             defaults={"section": section, "status": StudentEnrollment.STATUS_ENROLLED},
         )
+        if (
+            enrollment.section_id != section.pk
+            or enrollment.status != StudentEnrollment.STATUS_ENROLLED
+        ):
+            enrollment.section = section
+            enrollment.status = StudentEnrollment.STATUS_ENROLLED
+            enrollment.archived_at = None
+            enrollment.save(update_fields=["section", "status", "archived_at"])
     return student, email_status
 
 
@@ -339,6 +361,7 @@ def account_reactivate(request, pk):
 @perm_required("view_student_record")
 def student_record_list(request):
     q = request.GET.get("q", "").strip()
+    account_filter = request.GET.get("account", "").strip().lower()
     students = order_students(
         StudentProfile.objects.select_related(
             "user", "user__employee_profile"
@@ -362,6 +385,15 @@ def student_record_list(request):
             | Q(lrn__icontains=q)
             | Q(user__email__icontains=q)
         )
+    if account_filter == "generated":
+        students = students.filter(user__status=User.Status.ACTIVE)
+    elif account_filter == "pending":
+        students = students.filter(
+            user__status__in=(
+                User.Status.PENDING_VERIFICATION,
+                User.Status.PENDING_PASSWORD_SETUP,
+            )
+        )
 
     def current_section(student):
         enrollments = getattr(student, "current_enrollments", None)
@@ -381,6 +413,7 @@ def student_record_list(request):
             status=StudentEnrollment.STATUS_ENROLLED
         ).count(),
         "q": q,
+        "account_filter": account_filter,
     }
     return render(request, "accounts/student_record_list.html", context)
 
@@ -595,68 +628,193 @@ def student_records_import(request):
     report = None
     if request.method == "POST":
         form = StudentRecordsImportForm(request.POST, request.FILES)
+        if request.POST.get("action") == "confirm":
+            form.fields["csv_file"].required = False
         if form.is_valid():
-            rows = parse_csv_rows(form.cleaned_data["csv_file"])
-            if not rows:
-                form.add_error("csv_file", "CSV is empty or could not be parsed.")
-                report = None
+            academic_year = form.cleaned_data["academic_year"]
+            section = form.cleaned_data["section"]
+
+            if request.POST.get("action") == "confirm":
+                pending = request.session.pop("student_import_pending", None)
+                if not pending or pending.get("academic_year_id") != academic_year.pk or pending.get("section_id") != section.pk:
+                    form.add_error(None, "The import preview expired or changed. Validate the file again.")
+                else:
+                    valid_rows = pending.get("valid_rows", [])
+                    rejected_rows = list(pending.get("rejected_rows", []))
+                    created, email_failed = 0, 0
+                    seen_lrns, seen_emails = set(), set()
+
+                    with transaction.atomic():
+                        for row in valid_rows:
+                            lrn = row["lrn"]
+                            email = row["email"]
+                            if lrn in seen_lrns or StudentProfile.objects.filter(lrn=lrn).exists():
+                                rejected_rows.append({"row": row.get("row"), "reason": "Duplicate LRN"})
+                                continue
+                            if email and (email in seen_emails or User.objects.filter(email=email).exists()):
+                                rejected_rows.append({"row": row.get("row"), "reason": "Duplicate email"})
+                                continue
+                            try:
+                                _, email_status = _make_student(
+                                    email,
+                                    None,
+                                    row["profile_fields"],
+                                    section,
+                                    academic_year,
+                                    request=request,
+                                )
+                                seen_lrns.add(lrn)
+                                if email:
+                                    seen_emails.add(email)
+                                created += 1
+                                if not email_status.get("ok"):
+                                    email_failed += 1
+                            except Exception as exc:
+                                rejected_rows.append({"row": row.get("row"), "reason": str(exc)})
+
+                    request.session["student_import_rejected"] = rejected_rows
+                    report = {
+                        "created": created,
+                        "valid_preview": len(valid_rows),
+                        "invalid": len(rejected_rows),
+                        "rejected_rows": rejected_rows,
+                        "email_failed": email_failed,
+                        "confirmed": True,
+                    }
+                    ActivityLog.objects.create(
+                        user=request.user,
+                        action="bulk_student_import",
+                        related_entity_type="StudentProfile",
+                        related_entity_id=None,
+                    )
+                    if created:
+                        messages.success(request, f"Imported {created} student account(s).")
+                    if email_failed:
+                        messages.warning(request, f"{email_failed} activation email(s) failed to send.")
             else:
-                academic_year = form.cleaned_data["academic_year"]
-                section = form.cleaned_data["section"]
-                created, skipped, errors = 0, 0, []
-                email_failed = 0
-                for idx, row in enumerate(rows, start=2):
-                    lrn = (row.get("lrn") or "").strip()
-                    first = (row.get("first_name") or "").strip()
-                    last = (row.get("last_name") or "").strip()
-                    if not lrn or not first or not last:
-                        errors.append(f"Row {idx}: missing lrn/last_name/first_name")
-                        continue
-                    if len(lrn) != 12 or not lrn.isdigit():
-                        errors.append(f"Row {idx}: invalid LRN {lrn!r}")
-                        continue
-                    try:
-                        birthdate = row.get("birthdate") or "2000-01-01"
-                        sex_raw = (row.get("sex") or "").strip().upper()
+                rows = parse_student_import_rows(form.cleaned_data["csv_file"])
+                if not rows:
+                    form.add_error("csv_file", "The file is empty or is not a valid .xlsx or .csv file.")
+                else:
+                    valid_rows, rejected_rows = [], []
+                    seen_lrns, seen_emails = set(), set()
+                    for idx, row in enumerate(rows, start=2):
+                        lrn = str(row.get("lrn") or "").strip()
+                        first = str(row.get("first_name") or "").strip()
+                        last = str(row.get("last_name") or "").strip()
+                        reasons = []
+                        if not lrn or not first or not last:
+                            reasons.append("missing lrn/first_name/last_name")
+                        if lrn and (len(lrn) != 12 or not lrn.isdigit()):
+                            reasons.append("invalid LRN")
+                        if lrn in seen_lrns or StudentProfile.objects.filter(lrn=lrn).exists():
+                            reasons.append("duplicate LRN")
+
+                        email = str(row.get("email") or "").strip().lower()
+                        if email:
+                            try:
+                                validate_email(email)
+                            except ValidationError:
+                                reasons.append("invalid email")
+                            if email in seen_emails or User.objects.filter(email=email).exists():
+                                reasons.append("duplicate email")
+
+                        if reasons:
+                            rejected_rows.append({"row": idx, "reason": "; ".join(reasons)})
+                            continue
+
+                        birthdate = str(row.get("birthdate") or "").strip() or "2000-01-01"
+                        try:
+                            datetime.strptime(birthdate, "%Y-%m-%d")
+                        except ValueError:
+                            rejected_rows.append({"row": idx, "reason": "invalid birthdate (use YYYY-MM-DD)"})
+                            continue
+
+                        sex_raw = str(row.get("sex") or "").strip().upper()
+                        sex = {"M": "M", "1": "M", "MALE": "M", "F": "F", "2": "F", "FEMALE": "F"}.get(sex_raw, "")
                         profile_fields = {
                             "lrn": lrn,
                             "first_name": first,
                             "last_name": last,
-                            "middle_initial": (row.get("middle_initial") or "").strip(),
-                            "suffix": (row.get("suffix") or "").strip(),
+                            "middle_initial": str(row.get("middle_initial") or "").strip(),
+                            "suffix": str(row.get("suffix") or "").strip(),
                             "birthdate": birthdate,
-                            "sex": {"M": "M", "1": "M", "MALE": "M", "F": "F", "2": "F", "FEMALE": "F"}.get(sex_raw, ""),
-                            "contact_number": (row.get("contact_number") or "").strip(),
-                            "address": (row.get("address") or "").strip(),
-                            "guardian_name": (row.get("guardian_name") or "").strip(),
-                            "guardian_email": (row.get("guardian_email") or "").strip(),
-                            "guardian_contact_number": (row.get("guardian_contact_number") or "").strip(),
+                            "sex": sex,
+                            "contact_number": str(row.get("contact_number") or "").strip(),
+                            "address": str(row.get("address") or "").strip(),
+                            "guardian_name": str(row.get("guardian_name") or "").strip(),
+                            "guardian_email": str(row.get("guardian_email") or "").strip(),
+                            "guardian_contact_number": str(row.get("guardian_contact_number") or "").strip(),
                         }
-                        email = (row.get("email") or "").strip()
-                        if email and User.objects.filter(email=email.lower()).exists():
-                            skipped += 1
-                            continue
-                        _, email_status = _make_student(email, None, profile_fields, section, academic_year, request=request)
-                        created += 1
-                        if not email_status.get("ok"):
-                            email_failed += 1
-                    except Exception as exc:
-                        errors.append(f"Row {idx}: {exc}")
-                report = {"created": created, "skipped": skipped, "errors": errors, "email_failed": email_failed}
-                if created:
-                    if email_failed:
-                        messages.warning(request, f"Imported {created} student record(s), but the verification email failed to send for {email_failed} of them.")
-                    else:
-                        messages.success(request, f"Imported {created} student record(s).")
-                elif not errors:
-                    messages.warning(request, "No new student records were imported.")
+                        valid_rows.append({"row": idx, "lrn": lrn, "email": email, "profile_fields": profile_fields})
+                        seen_lrns.add(lrn)
+                        if email:
+                            seen_emails.add(email)
+
+                    request.session["student_import_pending"] = {
+                        "academic_year_id": academic_year.pk,
+                        "section_id": section.pk,
+                        "valid_rows": valid_rows,
+                        "rejected_rows": rejected_rows,
+                    }
+                    report = {
+                        "valid_preview": len(valid_rows),
+                        "invalid": len(rejected_rows),
+                        "rejected_rows": rejected_rows,
+                        "preview": True,
+                    }
     context = {"form": form, "report": report}
     return render(request, "accounts/student_records_import.html", context)
+
+
+@perm_required("bulk_import_student_records")
+def student_import_template(request):
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Students"
+    headers = StudentRecordsImportForm.CSV_COLUMNS
+    worksheet.append([header.replace("_", " ").title() for header in headers])
+    worksheet.append([
+        "123456789012", "Juan", "Dela Cruz", "A", "", "2010-01-15",
+        "M", "juan@example.com", "09171234567", "Sample Address",
+        "Maria Dela Cruz", "maria@example.com", "09181234567",
+    ])
+    for cell in worksheet[1]:
+        cell.font = openpyxl.styles.Font(bold=True)
+    worksheet.freeze_panes = "A2"
+    worksheet.auto_filter.ref = worksheet.dimensions
+
+    output = io.BytesIO()
+    workbook.save(output)
+    workbook.close()
+    response = HttpResponse(
+        output.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="student_import_template.xlsx"'
+    return response
+
+
+@perm_required("bulk_import_student_records")
+def student_import_rejected_download(request):
+    rejected = request.session.get("student_import_rejected", [])
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Row", "Reason"])
+    for item in rejected:
+        writer.writerow([item.get("row", ""), item.get("reason", "")])
+    response = HttpResponse(output.getvalue(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="rejected_student_rows.csv"'
+    return response
 
 
 @perm_required("bulk_import_students_to_vc")
 def vc_students_import(request, vc_pk):
     vc = get_object_or_404(VirtualClassroom, pk=vc_pk)
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     form = VCStudentsImportForm(request.POST or None, request.FILES or None)
     report = None
     if request.method == "POST":
@@ -680,7 +838,7 @@ def vc_students_import(request, vc_pk):
                         skipped += 1
                         continue
                     try:
-                        _, created = VirtualClassroomEnrollment.objects.get_or_create(
+                        enrollment, created = VirtualClassroomEnrollment.objects.get_or_create(
                             virtual_classroom=vc,
                             student=student,
                             defaults={"status": VirtualClassroomEnrollment.STATUS_ACTIVE},
@@ -688,7 +846,13 @@ def vc_students_import(request, vc_pk):
                         if created:
                             enrolled += 1
                         else:
-                            skipped += 1
+                            if enrollment.status == VirtualClassroomEnrollment.STATUS_ACTIVE:
+                                skipped += 1
+                            else:
+                                enrollment.status = VirtualClassroomEnrollment.STATUS_ACTIVE
+                                enrollment.removed_at = None
+                                enrollment.save(update_fields=["status", "removed_at"])
+                                enrolled += 1
                     except Exception as exc:
                         errors.append(f"Row {idx}: {exc}")
                 report = {"enrolled": enrolled, "skipped": skipped, "errors": errors}

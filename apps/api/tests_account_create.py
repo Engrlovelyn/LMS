@@ -81,6 +81,16 @@ class AccountCreateTests(TestCase):
             ).exists()
         )
 
+    def test_employee_account_can_be_created_without_an_employee_number(self):
+        with mock.patch(
+            "apps.accounts.email_branding.send_html_email", return_value=1
+        ):
+            response = self.post(emp="")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        profile = EmployeeProfile.objects.get(user__email="new.teacher@test.local")
+        self.assertIsNone(profile.employee_number)
+
     def test_returns_usable_temporary_password(self):
         with mock.patch("apps.accounts.email_branding.send_html_email", return_value=1):
             body = self.post().json()

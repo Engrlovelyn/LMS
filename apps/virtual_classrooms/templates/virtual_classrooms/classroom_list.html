@@ -81,7 +81,7 @@
               <a class="btn btn-outline btn-sm" href="{% url 'classrooms:classroom_detail' c.pk %}">
                 <i class="fa-solid fa-eye"></i> View
               </a>
-              {% if perms.virtual_classrooms.update_virtual_classroom %}
+              {% if perms.virtual_classrooms.update_virtual_classroom and c.status == "active" %}
               <a class="btn btn-outline btn-sm" href="{% url 'classrooms:classroom_update' c.pk %}">
                 <i class="fa-solid fa-pen"></i> Edit
               </a>

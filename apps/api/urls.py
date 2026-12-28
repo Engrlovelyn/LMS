@@ -25,6 +25,7 @@ urlpatterns = [
     path("user-roles/", views.user_roles, name="api_user_roles"),
     path("students/", views.students, name="api_students"),
     path("students/create/", views.student_create, name="api_student_create"),
+    path("assessment/import/", views.assessment_import, name="api_assessment_import"),
     path("academic-structure/", views.academic_structure, name="api_academic_structure"),
     path("academic-year/", views.academic_year, name="api_academic_year"),
     path("structure/", views.structure, name="api_structure"),

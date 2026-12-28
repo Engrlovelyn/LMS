@@ -6,7 +6,7 @@ from apps.accounts.ordering import order_students
 from apps.academic_structure.models import AcademicYear, Section, Subject
 
 from .models import VirtualClassroom
-from .services import assignable_teachers, teacher_conflict_in_section
+from .services import assignable_teachers, schedule_conflict, teacher_conflict_in_section
 
 
 def _teacher_meta(teacher):
@@ -97,6 +97,9 @@ class VirtualClassroomForm(forms.ModelForm):
             "teacher",
             "grading_period",
             "schedule",
+            "schedule_day",
+            "schedule_start_time",
+            "schedule_end_time",
             "theme_color",
             "background_image",
             "status",
@@ -181,6 +184,45 @@ class VirtualClassroomForm(forms.ModelForm):
                         section,
                     ),
                 )
+        schedule_day = cleaned.get("schedule_day")
+        schedule_start = cleaned.get("schedule_start_time")
+        schedule_end = cleaned.get("schedule_end_time")
+        if any((schedule_day, schedule_start, schedule_end)):
+            if not all((schedule_day, schedule_start, schedule_end)):
+                self.add_error("schedule_day", "Choose a day, start time, and end time.")
+            elif schedule_start >= schedule_end:
+                self.add_error("schedule_end_time", "End time must be later than start time.")
+            elif section and academic_year:
+                conflict_teacher = teacher
+                if conflict_teacher is None:
+                    from .services import pick_section_teacher
+
+                    conflict_teacher = pick_section_teacher(
+                        section,
+                        preferred=getattr(section, "adviser", None),
+                        exclude_classroom=self.instance,
+                    )
+                clash = schedule_conflict(
+                    academic_year=academic_year,
+                    section=section,
+                    teacher=conflict_teacher,
+                    day=schedule_day,
+                    start_time=schedule_start,
+                    end_time=schedule_end,
+                    exclude_classroom=self.instance,
+                )
+                if clash is not None:
+                    self.add_error(
+                        "schedule_day",
+                        "Schedule conflict: {} is already scheduled {} {}–{} in section {}."
+                        .format(
+                            clash.subject.name,
+                            clash.schedule_day,
+                            clash.schedule_start_time.strftime("%I:%M %p").lstrip("0"),
+                            clash.schedule_end_time.strftime("%I:%M %p").lstrip("0"),
+                            clash.section.name,
+                        ),
+                    )
         return cleaned
 
 

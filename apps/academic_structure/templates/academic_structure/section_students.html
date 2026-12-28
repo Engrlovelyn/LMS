@@ -5,7 +5,7 @@
   <div>
     <h1 class="page-title">Students in {{ section.name }}</h1>
     <p class="page-sub">
-      Grade {{ section.grade_level }} &middot; {{ section.academic_year.label }}
+      {{ section.get_grade_level_display }} &middot; {{ section.academic_year.label }}
       &middot; {{ enrolled_count }} enrolled
     </p>
   </div>

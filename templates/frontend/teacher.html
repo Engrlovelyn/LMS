@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – Teacher Dashboard</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}">
@@ -15,7 +16,7 @@
      a bare "TASS.page = '...'" throws ReferenceError (TASS undefined), which
      aborts the rest of that block and blanks the view. -->
 <script src="{% static 'js/empty_state.js' %}"></script>
-<script src="{% static 'js/demographics.js' %}"></script>
+<script src="{% static 'js/demographics.js' %}?v=2"></script>
 <script src="{% static 'js/chart.umd.min.js' %}"></script>
 <style>
 :root {
@@ -83,6 +84,8 @@ header { position:fixed; top:0; left:0; right:0; z-index:200; height:var(--heade
 .sidebar-section-label, .sidebar-label { font-size:9.5px; line-height:1.2; font-weight:700; letter-spacing:1.2px; color:rgba(255,255,255,0.3); text-transform:uppercase; padding:12px 10px 4px; white-space:nowrap; overflow:hidden; text-overflow:clip; opacity:0; max-height:0; transition:opacity 0.15s, max-height 0.15s; }
 .sidebar:hover .sidebar-section-label, body.sidebar-expanded .sidebar .sidebar-section-label,
 .sidebar:hover .sidebar-label, body.sidebar-expanded .sidebar .sidebar-label { opacity:1; max-height:24px; transition-delay:0.07s; }
+.sidebar:hover .sidebar-label, body.sidebar-expanded .sidebar .sidebar-label, .sidebar.mobile-open .sidebar-label{display:block !important;padding:12px 12px 5px;margin-top:5px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:1.1px;line-height:1.2;white-space:nowrap;}
+.sidebar:hover .sidebar-label:first-of-type, body.sidebar-expanded .sidebar .sidebar-label:first-of-type, .sidebar.mobile-open .sidebar-label:first-of-type{border-top:0;margin-top:0;}
 .nav-item { display:flex; align-items:center; gap:0; padding:8px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; }
 .nav-item-icon { width:var(--sidebar-collapsed); min-width:var(--sidebar-collapsed); display:flex; align-items:center; justify-content:center; font-size:15.5px; flex-shrink:0; transition:color .18s; }
 .nav-item-label { opacity:0; transition:opacity 0.15s; padding-right:12px; }
@@ -157,8 +160,9 @@ body.sidebar-expanded .main { margin-left:var(--sidebar-w); }
 .class-subject { font-size:15.5px; font-weight:700; color:var(--navy); }
 [data-theme="dark"] .class-subject { color:#d0dce8; }
 .class-section { font-size:12px; color:var(--text-muted); margin-top:2px; }
-.class-meta { margin-top:14px; display:flex; gap:14px; }
+.class-meta { margin-top:14px; display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; }
 .class-meta-item { font-size:12px; color:var(--gray-600); display:flex; align-items:center; gap:5px; }
+.class-meta-schedule { flex:1 0 100%; align-items:flex-start; padding:9px 10px; border:1px solid var(--card-border); border-radius:9px; background:var(--accent); line-height:1.45; overflow-wrap:anywhere; }
 .class-actions { padding:12px 18px; border-top:1px solid var(--gray-100); display:flex; gap:8px; }
 
 /* CLASSROOM */
@@ -658,6 +662,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
 [data-theme="dark"] .theme-option.active { background:var(--card-bg); color:#d0dce8; box-shadow:0 2px 6px rgba(0,0,0,0.3); }
 </style>
 
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=5">
 </head>
 <body>
 
@@ -696,6 +701,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label }}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="openProfile();closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     <button class="profile-menu-item" onclick="window.location.href='/accounts/sessions/'"><i class="fa-solid fa-laptop" style="width:16px"></i> Device Logs</button>
     <button class="profile-menu-item" onclick="showView('settings');closeAllPanels()"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</button>
@@ -707,18 +713,17 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
   <!-- SIDEBAR -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-inner">
-    
+    <div class="sidebar-label">Overview</div>
     <button class="nav-item active" onclick="showView('dashboard')"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></button>
     <button class="nav-item" onclick="openProfile();closeAllPanels()"><div class="nav-item-icon"><i class="fa-solid fa-user"></i></div><span class="nav-item-label">Profile</span></button>
-    
+    <div class="sidebar-label">Classes &amp; Learning</div>
     <button class="nav-item" onclick="showView('classes')"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard"></i></div><span class="nav-item-label">My Classes</span></button>
-    
     <button class="nav-item" onclick="showView('resourcelibrary')"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Resource Repository</span></button>
     <button class="nav-item" onclick="showView('assessmentrepo')"><div class="nav-item-icon"><i class="fa-solid fa-file-pen"></i></div><span class="nav-item-label">Assessment Repository</span></button>
-    
+    <div class="sidebar-label">Reports &amp; Activity</div>
     <button class="nav-item" onclick="showView('activitylog')"><div class="nav-item-icon"><i class="fa-solid fa-clock-rotate-left"></i></div><span class="nav-item-label">Activity Log</span></button>
     <button class="nav-item" onclick="showView('analytics')"><div class="nav-item-icon"><i class="fa-solid fa-chart-line"></i></div><span class="nav-item-label">Analytics &amp; Reports</span></button>
-    
+    <div class="sidebar-label">Settings</div>
     <button class="nav-item" onclick="showView('settings')"><div class="nav-item-icon"><i class="fa-solid fa-gear"></i></div><span class="nav-item-label">Settings</span></button>
     <div class="sidebar-spacer"></div>
     </div>
@@ -786,7 +791,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
         <span id="dashboardClassResults" role="status" aria-live="polite"></span>
       </div>
       <div class="filter-bar">
-        <select class="form-control" id="dashboardGradeFilter" onchange="filterTeacherClasses('dashboard')"><option value="">All Grades</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+        <select class="form-control" id="dashboardGradeFilter" onchange="filterTeacherClasses('dashboard')"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
         <select class="form-control" id="dashboardSubjectFilter" onchange="filterTeacherClasses('dashboard')"><option value="">All Subjects</option><option>Science</option><option>Research</option></select>
         <select class="form-control" id="dashboardSectionFilter" onchange="filterTeacherClasses('dashboard')"><option value="">All Sections</option><option>Section A</option><option>Section C</option><option>STEM-A</option><option>STEM-B</option></select>
         <select class="form-control" id="dashboardYearFilter" onchange="filterTeacherClasses('dashboard')"><option value="">All Years</option><option>2025-2026</option><option>2026-2027</option></select>
@@ -809,7 +814,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
         <span id="allClassResults" role="status" aria-live="polite"></span>
       </div>
       <div class="filter-bar">
-        <select class="form-control" id="allGradeFilter" onchange="filterTeacherClasses('classes')"><option value="">All Grades</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+        <select class="form-control" id="allGradeFilter" onchange="filterTeacherClasses('classes')"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
         <select class="form-control" id="allSubjectFilter" onchange="filterTeacherClasses('classes')"><option value="">All Subjects</option><option>Science</option><option>Research</option></select>
         <select class="form-control" id="allSectionFilter" onchange="filterTeacherClasses('classes')"><option value="">All Sections</option><option>Section A</option><option>Section C</option><option>STEM-A</option><option>STEM-B</option></select>
         <select class="form-control" id="allYearFilter" onchange="filterTeacherClasses('classes')"><option value="">All Years</option><option>2025-2026</option><option>2026-2027</option></select>
@@ -896,7 +901,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <input class="form-control" id="studentSearchInput" placeholder="Search student…" style="width:180px;" oninput="filterStudentList()">
               <select class="form-control" id="studentStatusFilter" style="width:130px;" onchange="filterStudentList()"><option value="">All Status</option><option value="Enrolled">Enrolled</option><option value="At Risk">At Risk</option></select>
-              <button class="btn btn-outline btn-sm" type="button" id="studentSexOrderToggle" onclick="toggleStudentSexOrder()">Sex order: Mixed</button>
+              <span class="form-hint">Sorted by surname A–Z</span>
             </div>
           </div>
           <div class="card-body" style="padding:0;overflow-x:auto;">
@@ -1162,7 +1167,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
       </div>
       <div class="card"><div class="card-body">
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <select class="form-control" id="repoGradePage" style="width:150px" onchange="renderResourceLibrary()"><option value="">All Grades</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+          <select class="form-control" id="repoGradePage" style="width:150px" onchange="renderResourceLibrary()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
           <input class="form-control" id="repoSearchPage" placeholder="Search resource..." style="flex:1;min-width:220px" oninput="renderResourceLibrary()">
           <button class="btn btn-outline" onclick="downloadResourceLibraryReport()"><i class="fa-solid fa-file-export"></i> Export List</button>
         </div>
@@ -1178,7 +1183,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
       </div>
       <div class="card"><div class="card-body">
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <select class="form-control" id="assessRepoGradePage" style="width:130px" onchange="renderAssessmentLibrary()"><option value="">All Grades</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
+          <select class="form-control" id="assessRepoGradePage" style="width:130px" onchange="renderAssessmentLibrary()"><option value="">All Grades</option><option>Kinder</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
           <select class="form-control" id="assessRepoTypePage" style="width:160px" onchange="renderAssessmentLibrary()"><option value="">All Types</option><option>Quiz</option><option>Seatwork</option><option>Assignment</option><option>Project</option><option>Examination</option></select>
           <input class="form-control" id="assessRepoSearchPage" placeholder="Search assessment..." style="flex:1;min-width:220px" oninput="renderAssessmentLibrary()">
           <button class="btn btn-outline" onclick="downloadAssessmentLibraryReport()"><i class="fa-solid fa-file-export"></i> Export List</button>
@@ -1458,7 +1463,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
     <div class="modal-sub">Set up a new virtual classroom.</div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">Subject</label><select class="form-control" id="newSubject" data-required><option value="">Select Subject</option><option>Science</option><option>Mathematics</option><option>English</option><option>Filipino</option><option>Social Studies</option><option>MAPEH</option></select></div>
-      <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="newGrade" data-required><option value="">Select Grade</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
+      <div class="form-group"><label class="form-label">Grade Level</label><select class="form-control" id="newGrade" data-required><option value="">Select Grade</option><option>Grade 1</option><option>Grade 2</option><option>Grade 3</option><option>Grade 4</option><option>Grade 5</option><option>Grade 6</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select></div>
     </div>
     <div class="form-group"><label class="form-label">Section</label><select class="form-control" id="newSection" data-required><option value="">Select Section</option><option>Section A</option><option>Section B</option><option>Section C</option><option>Section D</option></select></div>
     <div class="form-group"><label class="form-label">Class Color</label>
@@ -1548,6 +1553,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
           <div class="form-group"><label class="form-label"><i class="fa-solid fa-calendar-plus" style="color:var(--blue)"></i> Opens On <span class="required-star">*</span></label><input class="form-control" type="datetime-local" id="bOpenDate" data-required/></div>
           <div class="form-group"><label class="form-label"><i class="fa-solid fa-calendar-xmark" style="color:var(--danger)"></i> Closes On <span class="required-star">*</span></label><input class="form-control" type="datetime-local" id="bDeadline" data-required/></div>
         </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;margin:8px 0;font-size:12.5px;"><input type="checkbox" id="bAutoRelease" checked style="margin-top:3px;"> Automatically release to students when the opening date arrives</label>
         <div class="builder-step-hint"><i class="fa-solid fa-circle-info" style="color:var(--blue);margin-right:6px;"></i>Students can only take this assessment between the opening and closing date.</div>
       </div>
       <div class="builder-section">
@@ -1623,6 +1629,16 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
               </div>
       </div>
       <div id="builderPartsBar" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+      </div>
+      <div class="builder-section" style="margin:14px 0;background:var(--card-bg);border:1px solid var(--card-border);border-radius:12px;padding:14px;">
+        <div class="builder-section-title" style="margin-bottom:6px;"><i class="fa-solid fa-file-import" style="color:var(--blue);"></i> Import Questions</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Upload CSV, Excel, Word (.docx), or PDF directly; the CSV template is optional. For Word/PDF, use numbered questions (1. Question), choices (A. Choice), and an answer line (Answer: B). Add Type: True/False or another supported type when needed. Review imported questions before publishing.</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="downloadAssessmentQuestionTemplate()"><i class="fa-solid fa-download"></i> Download CSV Template</button>
+          <label class="btn btn-primary btn-sm" style="cursor:pointer;margin:0;"><i class="fa-solid fa-upload"></i> Choose Question File<input id="assessmentQuestionImportFile" type="file" accept=".csv,.xlsx,.docx,.pdf" style="display:none" onchange="importAssessmentQuestions(this)"></label>
+          <span id="assessmentQuestionImportStatus" style="font-size:12px;color:var(--text-muted);"></span>
+        </div>
+        <div id="assessmentQuestionImportReview" style="display:none;margin-top:12px;padding:10px 12px;border:1px solid var(--card-border);border-radius:9px;background:var(--accent);"></div>
       </div>
 
       <div id="builderQsArea" style="display:none;">
@@ -1841,7 +1857,7 @@ function filterTeacherClasses(scope) {
     const text = [card.querySelector('.class-subject')?.textContent || '',
       card.querySelector('.class-section')?.textContent || ''].join(' ').toLocaleLowerCase();
     const matchesText = words.every(word => text.includes(word));
-    const okGrade=!g||(card.dataset.grade||'')===g;
+    const okGrade=!g||(g==='Kinder'?/^KINDER\b/i.test(card.dataset.section||''):(card.dataset.grade||'')===g);
     const okSubject=!s||(card.dataset.subject||'')===s;
     const okSection=!sec||(card.dataset.section||'')===sec;
     const okYear=!y||(card.dataset.year||'')===y;
@@ -1863,7 +1879,7 @@ function filterTeacherClasses(scope) {
     grid.after(empty);
   }
   empty.textContent = cards.length ? 'No matching classes. Try another class name or section.' : 'No assigned classes available.';
-  empty.hidden = visible > 0;
+  empty.hidden = visible > 0 || cards.length === 0;
 }
 function getFilteredId(dashboard,name){const el=document.getElementById((dashboard?'dashboard':'all')+name);return el?el.value:'';}
 function clearTeacherClassSearch(scope) {
@@ -2185,7 +2201,6 @@ const attendStudents=[];
 // guard silently fell through to an empty array, so the tab rendered no
 // students at all even though the roster payload was loaded.
 const studentRecords=[];
-let studentSexOrder='mixed';
 let attendRecords={};
 let attendSub={};
 let attendReadonly=false;
@@ -2241,10 +2256,6 @@ function stuAvatar(s){
 }
 function orderedAttendStudents(){
   return attendStudents.slice().sort(function(a,b){
-    const gradeA=parseInt(String(a.grade||'').replace(/\D+/g,''),10);
-    const gradeB=parseInt(String(b.grade||'').replace(/\D+/g,''),10);
-    const byGrade=(isNaN(gradeA)?Number.MAX_SAFE_INTEGER:gradeA)-(isNaN(gradeB)?Number.MAX_SAFE_INTEGER:gradeB);
-    if(byGrade)return byGrade;
     const surname=function(s){return String(s.last||s.last_name||s.name||'').trim();};
     const firstName=function(s){return String(s.first||s.first_name||'').trim();};
     const bySurname=surname(a).localeCompare(surname(b),undefined,{sensitivity:'base'});
@@ -2551,25 +2562,11 @@ function sendMissedReminders(name){
 
 // ── STUDENT LIST (search + filter) ──
 function sortTeacherStudentRecords(){
-  const sexRank=function(s){return s==='M'?0:(s==='F'?1:2);};
   studentRecords.sort(function(a,b){
-    const ga=parseInt(String(a.grade||'').replace(/\D+/g,''),10);
-    const gb=parseInt(String(b.grade||'').replace(/\D+/g,''),10);
-    const gradeA=isNaN(ga)?Number.MAX_SAFE_INTEGER:ga;
-    const gradeB=isNaN(gb)?Number.MAX_SAFE_INTEGER:gb;
-    if(gradeA!==gradeB)return gradeA-gradeB;
-    if(studentSexOrder==='grouped'&&sexRank(a.sex)!==sexRank(b.sex))return sexRank(a.sex)-sexRank(b.sex);
     const surname=String(a.last||'').localeCompare(String(b.last||''),undefined,{sensitivity:'base'});
     if(surname)return surname;
     return String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});
   });
-}
-function toggleStudentSexOrder(){
-  studentSexOrder=studentSexOrder==='grouped'?'mixed':'grouped';
-  const button=document.getElementById('studentSexOrderToggle');
-  if(button)button.textContent='Sex order: '+(studentSexOrder==='grouped'?'Divided':'Mixed');
-  sortTeacherStudentRecords();
-  renderStudentList();
 }
 function renderStudentList(){
   const tb=document.getElementById('studentsTbody');if(!tb)return;
@@ -2830,7 +2827,7 @@ function previewBulkImport(input){
       const lrn=c[idx.lrn]||'';
       const validName=!!first&&!!last;
       const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-      const validLrn=/^\d{6,20}$/.test(lrn);
+      const validLrn=/^\d{12}$/.test(lrn);
       return {
         row:n+2, first, last, email, lrn,
         valid:validName&&validEmail&&validLrn,
@@ -2841,10 +2838,26 @@ function previewBulkImport(input){
     const validCount=bulkImportRows.filter(r=>r.valid).length;
     const invalidCount=bulkImportRows.length-validCount;
     const duplicateEmails=new Set();
+    const duplicateLrns=new Set();
+    const seenEmails=new Set();
+    const seenLrns=new Set();
     bulkImportRows.forEach(r=>{
       if(r.email){
-        if(duplicateEmails.has(r.email.toLowerCase()))r.valid=false,r.reason='Duplicate email';
-        duplicateEmails.add(r.email.toLowerCase());
+        const email=r.email.toLowerCase();
+        if(seenEmails.has(email))duplicateEmails.add(email);
+        seenEmails.add(email);
+      }
+      if(r.lrn){
+        if(seenLrns.has(r.lrn))duplicateLrns.add(r.lrn);
+        seenLrns.add(r.lrn);
+      }
+    });
+    bulkImportRows.forEach(r=>{
+      if(duplicateEmails.has((r.email||'').toLowerCase())){
+        r.valid=false;r.reason='Duplicate email';
+      }
+      if(duplicateLrns.has(r.lrn)){
+        r.valid=false;r.reason='Duplicate LRN';
       }
     });
     const finalValid=bulkImportRows.filter(r=>r.valid).length;
@@ -2884,6 +2897,11 @@ function confirmBulkImport(){
     showToast('No valid student records to import','error');
     return;
   }
+  const vcId=window.currentVCId;
+  if(!vcId){
+    showToast('Open a virtual classroom before importing students.','error');
+    return;
+  }
 
   const btn=document.getElementById('bulkImportBtn');
   const status=document.getElementById('bulkImportStatus');
@@ -2892,24 +2910,30 @@ function confirmBulkImport(){
   status.style.display='block';
   status.innerHTML='<i class="fa-solid fa-circle-notch fa-spin"></i> Importing '+ready.length+' student(s) into '+e(className)+' · '+e(section)+'...';
 
-  setTimeout(()=>{
+  const payload={virtual_classroom_id:vcId,students:ready.map(function(r){return r.lrn;})};
+  fetch('/api/virtual-classroom/enroll/',{
+    method:'POST',
+    credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRFToken':(typeof msgCsrf==='function'?msgCsrf():window.csrfToken||'')},
+    body:JSON.stringify(payload)
+  }).then(function(response){
+    return response.text().then(function(text){
+      var data={};try{data=text?JSON.parse(text):{};}catch(e){}
+      if(!response.ok||data.ok===false)throw new Error(data.error||'Could not import students.');
+      return data;
+    });
+  }).then(function(data){
     status.className='invite-status sent';
-    status.innerHTML='<i class="fa-solid fa-check-circle"></i> Successfully imported <strong>'+ready.length+'</strong> student(s) into <strong>'+e(className)+' · '+e(section)+'</strong>. Student records are now enrolled in the virtual classroom.';
-    showToast(ready.length+' student(s) imported successfully!','success');
-
-    const previewBody=document.getElementById('bulkImportPreviewBody');
-    if(previewBody){
-      previewBody.innerHTML=bulkImportRows.map(r=>
-        '<tr>'+
-        '<td>'+e((r.first+' '+r.last).trim())+'</td>'+
-        '<td>'+e(r.email)+'</td>'+
-        '<td>'+e(r.lrn)+'</td>'+
-        '<td><span class="status-pill '+(r.valid?'active':'pending')+'">'+(r.valid?'Imported':'Not imported')+'</span></td>'+
-        '</tr>'
-      ).join('');
-    }
+    status.innerHTML='<i class="fa-solid fa-check-circle"></i> Successfully imported <strong>'+ready.length+'</strong> student(s) into <strong>'+e(className)+' · '+e(section)+'</strong>.';
+    showToast((data.added||ready.length)+' student(s) imported successfully!','success');
+    if(typeof loadClassroomContent==='function')loadClassroomContent(vcId);
     setTimeout(()=>closeBulkImportModal(),1800);
-  },1200);
+  }).catch(function(err){
+    status.className='invite-status';
+    status.style.display='block';
+    status.innerHTML='<i class="fa-solid fa-circle-exclamation"></i> '+e(err&&err.message||'Could not import students.');
+    showToast((err&&err.message)||'Could not import students.','error');
+  }).finally(function(){btn.disabled=false;});
 }
 
 // ── INVITE ──
@@ -3386,6 +3410,32 @@ function addLinkToTopic(idx){const title=prompt('Link Title:');const url=prompt(
 const BUILDER_QTYPE={mc:'Multiple Choice',tf:'True / False',mt:'Matching Type',id:'Identification',sa:'Short Answer',numeric:'Numeric',es:'Essay',pp:'Position Paper',cs:'Case Study',nr:'Narrative Report',pt:'Performance-Based Task'};
 function partTypeName(p){return p?(p.qtype?BUILDER_QTYPE[p.qtype]:null)||(p.mode==='subjective'?'Essay':'Objective'):'';}
 function resetBuilderParts(){builderParts=[];currentPartId=null;renderBuilderParts();renderBuilderQs();syncBuilderForm();}
+let pendingAssessmentImport=null;
+function downloadAssessmentQuestionTemplate(){
+  const rows=[['type','question','choice_a','choice_b','choice_c','choice_d','correct_answer','points','tolerance','matches','accepted_answers','rubric'],['mc','What is 2 + 2?','3','4','5','6','B','1','','','',''],['tf','The Earth orbits the Sun.','','','','','True','1','','','',''],['numeric','What is 2 + 2?','','','','','4','1','0','','','']];
+  const csv='\uFEFF'+rows.map(function(row){return row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));link.download='assessment_questions_template.csv';link.click();setTimeout(function(){URL.revokeObjectURL(link.href);},500);
+}
+function importAssessmentQuestions(input){
+  const file=input&&input.files&&input.files[0];if(!file)return;
+  const status=document.getElementById('assessmentQuestionImportStatus'),review=document.getElementById('assessmentQuestionImportReview');
+  pendingAssessmentImport=null;review.style.display='none';status.textContent='Reading '+file.name+'…';
+  const form=new FormData();form.append('file',file);
+  tassApiPost('/api/assessment/import/',form).then(function(data){
+    pendingAssessmentImport=data;const questions=data.questions||[];const labels={mc:'Multiple Choice',tf:'True / False',mt:'Matching',id:'Identification',sa:'Short Answer',numeric:'Numeric',es:'Essay',pp:'Position Paper',cs:'Case Study',nr:'Narrative Report',pt:'Performance Task'};
+    const answerFor=function(q){if(q.type==='mc')return String.fromCharCode(65+(Number(q.correct)||0));if(q.type==='tf')return q.tf?'True':'False';return q.answer||q.idAns||q.saAns||q.match||'Manual grading';};
+    const warningList=(data.warnings||[]).map(function(w){return '<li>'+e(w)+'</li>';}).join('');
+    review.innerHTML='<div style="font-size:13px;font-weight:700;margin-bottom:6px;">Review import: '+questions.length+' question(s) ready'+(data.skipped?' · '+data.skipped+' skipped':'')+'</div><div style="max-height:180px;overflow:auto;font-size:12px;"><ol style="margin:0;padding-left:22px;">'+questions.map(function(q){return '<li style="margin:5px 0;"><strong>'+e(labels[q.type]||q.type)+'</strong> — '+e(q.text)+' <span style="color:var(--text-muted);">('+e(answerFor(q))+')</span></li>';}).join('')+'</ol></div>'+(warningList?'<details style="margin-top:7px;font-size:11px;"><summary>Skipped rows</summary><ul>'+warningList+'</ul></details>':'')+'<button type="button" class="btn btn-success btn-sm" style="margin-top:9px;" onclick="confirmAssessmentQuestionImport()"><i class="fa-solid fa-check"></i> Add these questions to assessment</button> <button type="button" class="btn btn-outline btn-sm" style="margin-top:9px;" onclick="cancelAssessmentQuestionImport()">Discard</button>';
+    review.style.display='block';status.textContent='';
+  }).catch(function(err){status.textContent=(err&&err.message)||'Could not import this file.';showToast(status.textContent,'error');}).finally(function(){input.value='';});
+}
+function cancelAssessmentQuestionImport(){pendingAssessmentImport=null;const panel=document.getElementById('assessmentQuestionImportReview');panel.style.display='none';panel.innerHTML='';}
+function confirmAssessmentQuestionImport(){
+  if(!pendingAssessmentImport)return;const data=pendingAssessmentImport;
+  (data.parts||[]).forEach(function(part,index){const id='imp'+Date.now()+index;const mode=part.mode==='subjective'?'subjective':'objective';builderParts.push({id:id,label:part.label,mode:mode,qtype:part.qtype});(data.questions||[]).filter(function(q){return q.partId===part.id;}).forEach(function(q){builderQuestions.push(Object.assign({},q,{partId:id,mode:mode}));});});
+  if(builderParts.length){currentPartId=builderParts[builderParts.length-1].id;renderBuilderParts();renderBuilderQs();syncBuilderForm();}
+  const count=data.imported||0;cancelAssessmentQuestionImport();showToast(count+' question(s) added. Review answers and edit any question before publishing.','success');
+}
 function renderBuilderParts(){
   const bar=document.getElementById('builderPartsBar');if(!bar)return;
   bar.innerHTML=builderParts.length?builderParts.map(p=>'<div class="fr-part-chip '+(p.id===currentPartId?'active':'')+'" onclick="setCurrentPart(\''+p.id+'\')"><span class="mode-dot" style="width:8px;height:8px;border-radius:50%;background:'+(p.mode==='objective'?'#16a34a':'#ea580c')+';flex-shrink:0;"></span>'+e(p.label)+'<span class="fr-mode-badge '+(p.mode==='objective'?'auto':'manual')+'">'+e(partTypeName(p))+' &middot; '+(p.mode==='objective'?'Auto-Graded':'Manual Grading')+'</span><span style="position:relative;"><i class="fa-solid fa-pen" style="color:var(--gray-400);cursor:pointer;font-size:10px;padding:3px 4px;margin-left:4px;" title="Change part type" onclick="event.stopPropagation();togglePartEditMenu(\''+p.id+'\')"></i><div class="part-edit-menu" id="editMenu-'+p.id+'" style="display:none;position:absolute;z-index:60;top:100%;right:0;margin-top:6px;min-width:220px;background:var(--card-bg);border:1px solid var(--card-border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.16);padding:6px;">'+partEditMenuHTML(p.id)+'</div></span>'+(builderParts.length>1?'<i class="fa-solid fa-xmark" style="color:var(--danger);margin-left:2px;font-size:11px;cursor:pointer;" onclick="event.stopPropagation();removeBuilderPart(\''+p.id+'\')"></i>':'')+'</div>').join(''):'';
@@ -3475,6 +3525,22 @@ let qMediaAttached=null,optImgAttached={},qMediaLoading=false,optImgLoading={};
 function compressAssessmentImage(file){return new Promise(function(resolve,reject){const reader=new FileReader();reader.onerror=function(){reject(new Error('Could not read this image.'));};reader.onload=function(){const image=new Image();image.onerror=function(){reject(new Error('This image could not be opened.'));};image.onload=function(){let scale=Math.min(1,1100/Math.max(image.naturalWidth,image.naturalHeight));const canvas=document.createElement('canvas');const encode=function(){canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);canvas.toBlob(function(blob){if(!blob){reject(new Error('Could not compress this image.'));return;}if(blob.size>280*1024&&scale>0.55){scale*=0.78;encode();return;}if(blob.size>350*1024){reject(new Error('This image is too large. Choose a smaller picture.'));return;}const out=new FileReader();out.onerror=function(){reject(new Error('Could not prepare this image.'));};out.onload=function(){resolve(String(out.result||''));};out.readAsDataURL(blob);},'image/jpeg',0.76);};encode();};image.src=String(reader.result||'');};reader.readAsDataURL(file);});}
 function attachQMedia(input,kind){if(!input.files[0])return;const f=input.files[0];if(kind==='auto')kind=f.type.indexOf('image/')===0?'image':f.type.indexOf('audio/')===0?'audio':f.type.indexOf('video/')===0?'video':'file';const previewEl=document.getElementById('qMediaPreview');if(kind==='image'){qMediaLoading=true;previewEl.innerHTML='<div class="q-media-preview"><span>Preparing image…</span></div>';compressAssessmentImage(f).then(function(data){qMediaAttached={kind:'image',name:f.name,data:data};qMediaLoading=false;previewEl.innerHTML='<div class="q-media-preview"><img src="'+data+'" alt=""><i class="fa-solid fa-image" style="color:#d97706;font-size:16px;"></i><div style="flex:1;"><div style="font-weight:600;">'+e(f.name)+'</div><div style="font-size:10.5px;color:var(--text-muted);">Image · compressed for assessment</div></div><button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="qMediaAttached=null;document.getElementById(\'qMediaPreview\').innerHTML=\'\'"><i class="fa-solid fa-xmark"></i></button></div>';showToast('Image attached to question','success');}).catch(function(error){qMediaLoading=false;qMediaAttached=null;previewEl.innerHTML='';showToast(error.message||'Could not load that image.','error');});return;}qMediaAttached={kind,name:f.name};const icon=kind==='audio'?'fa-headphones':'fa-film';const color=kind==='audio'?'#16a34a':'#7c3aed';previewEl.innerHTML='<div class="q-media-preview"><i class="fa-solid '+icon+'" style="color:'+color+';font-size:16px;"></i><div style="flex:1;"><div style="font-weight:600;">'+e(f.name)+'</div><div style="font-size:10.5px;color:var(--text-muted);">'+kind.toUpperCase()+' · '+fmt(f.size)+'</div></div></div>';showToast(kind+' attached to question','success');}
 function attachOptImg(input,letter){if(!input.files[0])return;const f=input.files[0];const wrap=input.closest('.mc-opt-input');const old=wrap.querySelector('.opt-img-thumb');if(old)old.remove();optImgLoading[letter]=true;compressAssessmentImage(f).then(function(data){optImgAttached[letter]=data;optImgLoading[letter]=false;const img=document.createElement('img');img.src=data;img.className='opt-img-thumb';img.title=f.name;wrap.appendChild(img);mcChoiceGuard();showToast('Image added to choice '+letter,'success');}).catch(function(error){optImgLoading[letter]=false;delete optImgAttached[letter];showToast(error.message||'Could not load that choice image.','error');});}
+function attachQMedia(input,kind){
+  if(!input||!input.files||!input.files[0])return;
+  const file=input.files[0],preview=document.getElementById('qMediaPreview');
+  if(kind==='image'){
+    qMediaLoading=true;preview.innerHTML='<div class="q-media-preview"><span>Preparing image…</span></div>';
+    compressAssessmentImage(file).then(function(data){qMediaAttached={kind:'image',name:file.name,data:data};qMediaLoading=false;preview.innerHTML='<div class="q-media-preview"><img src="'+data+'" alt=""><i class="fa-solid fa-image" style="color:#d97706;font-size:16px;"></i><div style="flex:1;"><div style="font-weight:600;">'+e(file.name)+'</div><div style="font-size:10.5px;color:var(--text-muted);">Image · compressed for assessment</div></div><button type="button" class="btn btn-outline btn-sm" onclick="qMediaAttached=null;document.getElementById(\'qMediaPreview\').innerHTML=\'\'"><i class="fa-solid fa-xmark"></i></button></div>';showToast('Image attached to question','success');}).catch(function(error){qMediaLoading=false;qMediaAttached=null;preview.innerHTML='';showToast(error.message||'Could not load that image.','error');});
+    return;
+  }
+  if(kind!=='audio'&&kind!=='video'){showToast('Choose an image, audio, or video file.','error');return;}
+  if(file.size>4*1024*1024){input.value='';showToast('Question audio/video must be 4 MB or smaller.','error');return;}
+  qMediaLoading=true;preview.innerHTML='<div class="q-media-preview"><span>Preparing '+kind+'…</span></div>';
+  const reader=new FileReader();
+  reader.onerror=function(){qMediaLoading=false;qMediaAttached=null;preview.innerHTML='';showToast('Could not read that '+kind+' file.','error');};
+  reader.onload=function(){const data=String(reader.result||'');qMediaAttached={kind:kind,name:file.name,data:data};qMediaLoading=false;const player=kind==='audio'?'<audio controls preload="metadata" src="'+data+'" style="max-width:100%;"></audio>':'<video controls preload="metadata" src="'+data+'" style="max-width:240px;max-height:140px;"></video>';preview.innerHTML='<div class="q-media-preview">'+player+'<div style="flex:1;min-width:0;"><div style="font-weight:600;">'+e(file.name)+'</div><div style="font-size:10.5px;color:var(--text-muted);">'+kind.toUpperCase()+' · '+fmt(file.size)+'</div></div><button type="button" class="btn btn-outline btn-sm" onclick="qMediaAttached=null;document.getElementById(\'qMediaPreview\').innerHTML=\'\'"><i class="fa-solid fa-xmark"></i></button></div>';showToast(kind+' attached to question','success');};
+  reader.readAsDataURL(file);
+}
 let editingQuestionIdx=null;
 function mcChoiceGuard(){const letters=['A','B','C','D'];const filled=i=>{const el=document.getElementById('optText'+letters[i]);return !!((el&&el.value.trim())||optImgAttached[letters[i]]);};const radios=document.querySelectorAll('input[name="mcCorrect"]');let idx=-1;for(let i=0;i<radios.length;i++)if(radios[i].checked){idx=i;break;}if(idx>=0&&filled(idx))return;for(let i=0;i<radios.length;i++){if(filled(i)){radios[i].checked=true;return;}}if(radios[0])radios[0].checked=true;}
 function addQuestion(){if(qMediaLoading||Object.keys(optImgLoading).some(function(k){return optImgLoading[k];})){showToast('Wait for the selected image to finish preparing.','error');return;}const text=document.getElementById('qText').value.trim();const pts=Math.min(Math.max(parseInt(document.getElementById('qPoints').value)||2,1),100);if(!text){showToast('Please enter a question','error');return;}const cur=builderParts.find(p=>p.id===currentPartId);if(!cur){showToast('Please add a part first','error');return;}const qtype=cur.qtype||'mc';const mode=QTYPE_MODE[qtype]==='subjective'?'manual':'auto';selectedQType=qtype;const data={type:qtype,mode,partId:cur.id,text,points:pts,media:qMediaAttached,optImgs:Object.assign({},optImgAttached)};if(qtype==='mc'){const letters=['A','B','C','D'];const options=letters.map(L=>{const el=document.getElementById('optText'+L);return el?el.value.trim():'';});const filledIdx=letters.map((L,i)=>(options[i]||optImgAttached[L])?i:-1).filter(i=>i>=0);if(filledIdx.length<2){showToast('Please fill in at least two choices','error');return;}const radios=document.getElementsByName('mcCorrect');let correct=0;for(let i=0;i<radios.length;i++){if(radios[i].checked){correct=i;break;}}if(!(options[correct]||optImgAttached[letters[correct]])){correct=filledIdx[0];if(radios[correct])radios[correct].checked=true;}data.options=options;data.correct=correct;}else if(qtype==='tf'){data.tf=tfSelected==='true';}else if(qtype==='mt'){data.match=document.getElementById('mtItems').value.trim();if(!data.match){showToast('Please enter the matching pairs','error');return;}}else if(qtype==='numeric'){const answer=document.getElementById('numericAnswer').value;const tolerance=document.getElementById('numericTolerance').value;if(answer===''||tolerance===''||!Number.isFinite(Number(answer))||!Number.isFinite(Number(tolerance))||Number(tolerance)<0){showToast('Enter a valid correct number and non-negative tolerance.','error');return;}data.answer=answer;data.tolerance=tolerance;}else if(qtype==='id'){data.idAns=document.getElementById('idAnswer').value.trim();if(!data.idAns){showToast('Please enter the expected answer','error');return;}}else if(qtype==='sa'){data.saAns=document.getElementById('saAnswer').value.trim();if(!data.saAns){showToast('Please enter the expected answer','error');return;}}else if(qtype==='es'||qtype==='pp'||qtype==='cs'||qtype==='nr'||qtype==='pt'){data.rubric=document.getElementById('esRubric').value.trim();}if(editingQuestionIdx!==null){const found=builderQuestions[editingQuestionIdx];if(found){Object.assign(found,data,{partId:found.partId});}editingQuestionIdx=null;resetQuestionForm();renderBuilderQs();showToast('Question Successfully Updated.','success');return;}builderQuestions.push(data);resetQuestionForm();renderBuilderQs();showToast('Question added!'+(mode==='manual'?' Manual grading required for this item.':''),'success');}
@@ -3621,6 +3687,7 @@ const REPORT_ASSESSMENTS=[];
 let REPORT_MATRIX=[];
 const REPORT_CLASSROOMS=[];
 let REPORT_UNSCORED_ASSESSMENTS=0;
+let REPORT_ATTENDANCE_SESSIONS=0;
 function buildClassCard(c){
   c=c||{};
   const card=document.createElement('div');
@@ -3638,7 +3705,10 @@ function buildClassCard(c){
   const title=String(c.title||''), section=String(c.section||'');
   const tq=title.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
   const sq=section.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-  card.innerHTML='<div class="class-banner" style="background:'+color+bg+'"></div><div class="class-body"><div class="class-subject">'+title+'</div><div class="class-section">'+section+'</div><div class="class-meta"><div class="class-meta-item"><i class="fa-solid fa-users"></i> '+(c.students||0)+' students</div><div class="class-meta-item" style="color:var(--text-muted);"><i class="fa-solid fa-chalkboard-user"></i> '+(c.teacher||'')+'</div></div></div><div class="class-actions"><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openClassroom(\''+tq+'\',\''+sq+'\',\''+color+'\','+(c.id!==undefined&&c.id!==null?c.id:'')+')"><i class="fa-solid fa-arrow-right"></i> Open</button></div>';
+  const schedule=String(c.scheduleDisplay||c.schedule||'').trim();
+  const periodCode=String(c.gradingPeriod||'').toUpperCase();
+  const periodLabel=({'1ST_TRIMESTER':'1st Trimester','2ND_TRIMESTER':'2nd Trimester','3RD_TRIMESTER':'3rd Trimester','1ST_QUARTER':'1st Quarter','2ND_QUARTER':'2nd Quarter','3RD_QUARTER':'3rd Quarter','4TH_QUARTER':'4th Quarter'})[periodCode]||String(c.gradingPeriod||'').replace(/_/g,' ');
+  card.innerHTML='<div class="class-banner" style="background:'+color+bg+'"></div><div class="class-body"><div class="class-subject">'+title+'</div><div class="class-section">'+section+(periodLabel?' · '+e(periodLabel):'')+'</div><div class="class-meta"><div class="class-meta-item"><i class="fa-solid fa-users"></i> '+(c.students||0)+' students</div><div class="class-meta-item" style="color:var(--text-muted);"><i class="fa-solid fa-chalkboard-user"></i> '+e(c.teacher||'')+'</div>'+(schedule?'<div class="class-meta-item class-meta-schedule" style="color:var(--text-muted);"><i class="fa-regular fa-calendar"></i><span><strong>Schedule</strong><br>'+e(schedule)+'</span></div>':'')+'</div></div><div class="class-actions"><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openClassroom(\''+tq+'\',\''+sq+'\',\''+color+'\','+(c.id!==undefined&&c.id!==null?c.id:'')+')"><i class="fa-solid fa-arrow-right"></i> Open</button></div>';
   card.onclick=()=>openClassroom(c.title,c.section,c.color,c.id);
   return card;
 }
@@ -4125,11 +4195,11 @@ function renderResourceLibrary(){
   if(!grid) return;
   const q=(document.getElementById('repoSearchPage')?.value||'').toLowerCase();
   const grade=document.getElementById('repoGradePage')?.value||'';
-  const allItems=resourceSource().filter(r=>(!grade||resourceGradeOf(r)===grade)&&(!q||(r.title+' '+r.topic+' '+r.subject+' '+r.meta).toLowerCase().includes(q)));
+  const allItems=resourceSource().filter(r=>(!grade||(grade==='Kinder'?/kindergarten/i.test(String(r.subject||'')):resourceGradeOf(r)===grade))&&(!q||(r.title+' '+r.topic+' '+r.subject+' '+r.meta).toLowerCase().includes(q)));
   const subjects=window.__TASS_REAL__?REAL_REPO_SUBJECTS:[...new Set(resourceSource().map(r=>r.subject).filter(Boolean))].map(function(name){return {id:name,name:name};});
   if(!resourceRepositorySubject){
     const folders=subjects.filter(function(subject){
-      if(grade&&('Grade '+subject.grade_level)!==grade)return false;
+      if(grade&&(grade==='Kinder'?!/kindergarten/i.test(String(subject.name||'')):('Grade '+subject.grade_level)!==grade))return false;
       return !q||String(subject.name).toLowerCase().includes(q)||allItems.some(function(r){return String(r.subject_id)===String(subject.id);});
     }).slice().sort(function(a,b){return Number(a.grade_level||0)-Number(b.grade_level||0)||String(a.name).localeCompare(String(b.name),undefined,{numeric:true,sensitivity:'base'})||Number(a.id)-Number(b.id);});
     if(!folders.length){grid.innerHTML='<div class="empty-block" style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block"></i>No subject folders found.</div>';return;}
@@ -4237,11 +4307,11 @@ function renderAssessmentLibrary(){
   const items=assessmentSource().filter(function(a){
     const subject=subjectForAssessment(a);
     const rowGrade=a.gradeLevel||(subject&&subject.gradeLevel);
-    return (!type||a.type===type)&&(!grade||('Grade '+rowGrade)===grade)&&(!q||(a.title+' '+a.type+' '+a.subject+' '+a.meta).toLowerCase().includes(q));
+    return (!type||a.type===type)&&(!grade||(grade==='Kinder'?/kindergarten/i.test(String(a.subject||'')):('Grade '+rowGrade)===grade))&&(!q||(a.title+' '+a.type+' '+a.subject+' '+a.meta).toLowerCase().includes(q));
   });
   if(!assessmentRepositorySubject){
     const folders=subjects.filter(function(subject){
-      if(grade&&('Grade '+subject.gradeLevel)!==grade)return false;
+      if(grade&&(grade==='Kinder'?!/kindergarten/i.test(String(subject.name||'')):('Grade '+subject.gradeLevel)!==grade))return false;
       return !q||String(subject.name).toLowerCase().includes(q)||items.some(function(a){const row=subjectForAssessment(a);return row&&String(row.id)===String(subject.id);});
     }).slice().sort(function(a,b){return Number(a.gradeLevel||0)-Number(b.gradeLevel||0)||String(a.name).localeCompare(String(b.name),undefined,{numeric:true,sensitivity:'base'})||Number(a.id)-Number(b.id);});
     if(!folders.length){grid.innerHTML='<div class="empty-block" style="text-align:center;padding:40px;color:var(--text-muted)"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block"></i>No subject folders found.</div>';return;}
@@ -4772,6 +4842,7 @@ function showMessageAttachment(input){
     try{document.getElementById('bTitle').value=found.title||''}catch(e){}
     try{document.getElementById('bOpenDate').value=localDateTime(found.openDate)}catch(e){}
     try{document.getElementById('bDeadline').value=localDateTime(found.deadline)}catch(e){}
+    try{document.getElementById('bAutoRelease').checked=found.autoRelease!==false}catch(e){}
     try{document.getElementById('bTime').value=found.timeLimit||60}catch(e){}
     try{document.getElementById('bPassing').value=found.passingScore||60}catch(e){}
     const reopenChoice=document.getElementById('reopenAssessmentChoice');
@@ -4832,6 +4903,8 @@ function showMessageAttachment(input){
   window.saveManagedAssessment=function(){const old=document.getElementById('uamOriginal').value,n=document.getElementById('uamTitle').value.trim(),ins=document.getElementById('uamInstructions').value.trim();if(!n){showToast('Assessment title is required.','error');return;}let a=state.assessments.find(x=>x.title===old);if(!a){a={title:old};state.assessments.push(a);}a.title=n;a.instructions=ins;persist();document.getElementById('tempAssessmentManage').remove();showToast('Assessment Successfully Updated.','success');};
   window.archiveManagedAssessment=function(){const old=document.getElementById('uamOriginal').value;if(!confirm('Are you sure you want to archive this assessment? Existing submissions are retained.'))return;let a=state.assessments.find(x=>x.title===old);if(a)a.archived=true;persist();document.getElementById('tempAssessmentManage').remove();showToast('Assessment Archived Successfully.','success');};
   const oldPublish=window.publishAssessment;
+  const oldOpenAssessmentBuilder=window.openAssessmentBuilder;
+  window.openAssessmentBuilder=function(){if(typeof oldOpenAssessmentBuilder==='function')oldOpenAssessmentBuilder();const release=document.getElementById('bAutoRelease');if(release)release.checked=true;};
   window.publishAssessment=function(){
     const title=document.getElementById('bTitle')?.value.trim();
     const openDate=document.getElementById('bOpenDate')?.value||'';
@@ -4840,7 +4913,7 @@ function showMessageAttachment(input){
     const usedPartIds=new Set(questions.map(function(q){return String(q.partId||'');}));
     const parts=JSON.parse(JSON.stringify(builderParts||[])).filter(function(p){return p&&usedPartIds.has(String(p.id));});
     const imagePayloadSize=questions.reduce(function(total,q){let size=0;if(q&&q.media){size+=String(q.media.data||'').length;}Object.keys((q&&q.optImgs)||{}).forEach(function(key){size+=String(q.optImgs[key]||'').length;});return total+size;},0);
-    if(imagePayloadSize>1800000){showToast('Assessment images are too large to save together. Use fewer or smaller pictures.','error');return;}
+    if(imagePayloadSize>8000000){showToast('Question media is too large to save together. Keep combined media under 8 MB.','error');return;}
     const hasManual=questions.some(q=>q.mode==='manual');
     const editKey=(window.managedEditOriginal!==undefined&&window.managedEditOriginal!==null)?window.managedEditOriginal:null;
     const isEdit=!!editKey;
@@ -4855,6 +4928,7 @@ function showMessageAttachment(input){
       const saveClassroomId=isEdit?(window.managedEditClassroomId||vcId):vcId;
       if(!saveClassroomId){showToast('Open the assessment classroom before saving.','error');return;}
       const savePayload={virtual_classroom_id:saveClassroomId,title,type:document.getElementById('bType')?.value||'Quiz',openDate,deadline,timeLimit:document.getElementById('bTime')?.value||60,passingScore:document.getElementById('bPassing')?.value||60,instructions:document.getElementById('bInstructions')?.value||'',allowSubmissionAttachments:document.getElementById('bAllowAttachments').checked,acceptedFileFormat:document.getElementById('bAcceptedFileFormat').value.trim(),allowSubmissionLinks:document.getElementById('bAllowLinks').checked,revealCorrectAnswers:document.getElementById('bRevealAnswersReview').checked,shareToRepository:document.getElementById('bShareRepository').checked,parts:parts,questions:questions.filter(q=>q&&q.text)};
+      savePayload.autoRelease=document.getElementById('bAutoRelease')?.checked!==false;
       if(isEdit&&window.managedEditAssessmentId)savePayload.assessment_id=window.managedEditAssessmentId;
       if(isEdit)savePayload.reopen=!!document.getElementById('bReopenAssessment')?.checked;
       window.__assessmentSavePending=true;
@@ -4979,7 +5053,7 @@ function showMessageAttachment(input){
       rows.push(def.csv);
       const body=def.rows();
       if(!body.length){rows.push([reportEmpty(def),'','','','','','']);}
-      rows.push(body.map(cells=>cells.map(c=>(typeof c==='string'&&c.indexOf('__HTML__')===0)?String(c.slice(8)).replace(/<[^>]*>/g,''):String(c))));
+      body.forEach(function(cells){rows.push(cells.map(function(c){return (typeof c==='string'&&c.indexOf('__HTML__')===0)?String(c.slice(8)).replace(/<[^>]*>/g,''):String(c);}));});
       downloadCSV(type.replace(/[^a-z0-9]+/gi,'_')+'.csv',rows);
       showToast(type+' exported as CSV.','success');
       return;
@@ -5131,7 +5205,7 @@ function showMessageAttachment(input){
       empty:'No attendance has been recorded yet. Record a session to populate this report.',
       stats:function(){
         const L=repWithAtt();
-        const sessions=L.reduce(function(a,s){return a+s.att.total;},0);
+        const sessions=REPORT_ATTENDANCE_SESSIONS;
         const present=L.reduce(function(a,s){return a+s.att.present;},0);
         const late=L.reduce(function(a,s){return a+s.att.late;},0);
         const absent=L.reduce(function(a,s){return a+s.att.absent;},0);
@@ -6385,6 +6459,7 @@ function applyTeacherPayload(D) {
     } else {
       TASS.empty.list(grid, { message: 'No Virtual Classrooms assigned yet.', hint: 'Classes appear here once you are assigned as a subject teacher.' });
     }
+    filterTeacherClasses(id === 'classGridDash' ? 'dashboard' : 'classes');
   });
 
   // ── Analytics ────────────────────────────────────────────────────────────
@@ -6456,6 +6531,7 @@ function applyTeacherPayload(D) {
     (D.report_data.assessments || []).forEach(function (a) { REPORT_ASSESSMENTS.push(a); });
     REPORT_MATRIX = Array.isArray(D.report_data.assessment_matrix) ? D.report_data.assessment_matrix.slice() : [];
     REPORT_UNSCORED_ASSESSMENTS = D.report_data.unscored_assignments || 0;
+    REPORT_ATTENDANCE_SESSIONS = Number(D.report_data.attendance_sessions) || 0;
     REPORT_CLASSROOMS.length = 0;
     (D.report_data.classrooms || []).forEach(function (c) { REPORT_CLASSROOMS.push(c); });
   }
@@ -6784,5 +6860,6 @@ window.csrfToken = (function () {
 {{ menu_permission_codenames|json_script:"menu-permission-codenames" }}
 <script src="{% static 'js/menu_permissions.js' %}" defer></script>
 <script src="{% static 'js/refresh_state.js' %}?v=1"></script>
+{% include "feedback/widget.html" %}
 </body>
 </html> 

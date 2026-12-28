@@ -72,6 +72,9 @@
     for (var a = min; a <= max; a++) {
       bins.push({ age: a, n: ages.filter(function (x) { return x === a; }).length });
     }
+    // Give each age group its own color so adjacent bars are easy to compare.
+    // Cycle the palette for unusually wide age ranges.
+    var ageColors = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#4f46e5'];
     chart(id, {
       type: 'bar',
       data: {
@@ -80,7 +83,7 @@
           {
             label: 'People',
             data: bins.map(function (b) { return b.n; }),
-            backgroundColor: '#1e5faf',
+            backgroundColor: bins.map(function (_, index) { return ageColors[index % ageColors.length]; }),
             borderRadius: 6
           }
         ]
@@ -124,9 +127,10 @@
     });
   }
 
-  function renderTable(prefix, rows, columns) {
+  function renderTable(prefix, rows, showCode) {
     var body = document.getElementById(prefix + 'Table');
     if (!body) return;
+    var columns = showCode ? 5 : 4;
     if (!rows.length) {
       body.innerHTML =
         '<tr class="tass-empty-row"><td colspan="' +
@@ -141,9 +145,8 @@
         return (
           '<tr><td style="font-weight:600;">' +
           esc(r.name || DASH) +
-          '</td><td style="color:var(--text-muted);font-size:12px;">' +
-          esc(r.code || DASH) +
-          '</td><td style="text-align:center;">' +
+          '</td>' + (showCode ? '<td style="color:var(--text-muted);font-size:12px;">' + esc(r.code || DASH) + '</td>' : '') +
+          '<td style="text-align:center;">' +
           (age === '' ? DASH : age) +
           '</td><td>' +
           esc(r.group || DASH) +
@@ -158,6 +161,7 @@
   function render(opts) {
     opts = opts || {};
     var prefix = opts.prefix || 'dm';
+    var showCode = opts.showCode !== false;
     if (opts.rows) cachedRows = opts.rows;
     var rows = cachedRows;
 
@@ -166,7 +170,7 @@
     if (search) {
       rows = rows.filter(function (r) {
         return (
-          (r.name + ' ' + (r.code || '') + ' ' + (r.group || ''))
+          (r.name + ' ' + (showCode ? (r.code || '') : '') + ' ' + (r.group || ''))
             .toLowerCase()
             .indexOf(search) !== -1
         );
@@ -196,7 +200,7 @@
 
     barChart(prefix + 'AgeChart', ages);
     genderChart(prefix + 'GenderChart', male, female);
-    renderTable(prefix, rows, 5);
+    renderTable(prefix, rows, showCode);
   }
 
   window.TASS = window.TASS || {};

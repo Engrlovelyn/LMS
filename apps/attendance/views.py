@@ -164,6 +164,8 @@ def record_attendance(request, vc_pk):
     classroom = get_object_or_404(VirtualClassroom, pk=vc_pk)
     if not _can_access_classroom(classroom, request.user):
         return HttpResponseForbidden("You do not have permission to access this page.")
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
 
     students = list(_enrolled_students(classroom))
 
@@ -300,8 +302,11 @@ def session_detail(request, pk):
             "excused": excused,
             "unexcused": unexcused,
         },
-        "can_update": request.user.has_perm("attendance.update_attendance_record_custom")
-        or request.user.is_superuser,
+        "can_update": session.virtual_classroom.status == VirtualClassroom.STATUS_ACTIVE
+        and (
+            request.user.has_perm("attendance.update_attendance_record_custom")
+            or request.user.is_superuser
+        ),
         "threshold": _absence_threshold(),
     }
     return render(request, "attendance/session_detail.html", context)
@@ -319,6 +324,8 @@ def session_update(request, pk):
     )
     if not _can_access_classroom(session.virtual_classroom, request.user):
         return HttpResponseForbidden("You do not have permission to access this page.")
+    if session.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
 
     records = {r.student_id: r for r in session.records.select_related("student").all()}
     students = _enrolled_students(session.virtual_classroom)
@@ -360,6 +367,8 @@ def record_status_update(request, pk):
         session = get_object_or_404(AttendanceSession, pk=pk)
         if not _can_access_classroom(session.virtual_classroom, request.user):
             return HttpResponseForbidden("You do not have permission to access this page.")
+        if session.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
         student_id = request.POST.get("student_id")
         status = request.POST.get("status")
         remarks = request.POST.get("remarks", "")

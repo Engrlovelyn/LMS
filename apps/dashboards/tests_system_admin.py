@@ -27,6 +27,7 @@ from django.urls import reverse
 
 from apps.academic_structure.models import AcademicYear, Section, Subject
 from apps.accounts.models import EmployeeProfile, Role, RoleAssignment, User
+from apps.accounts.context_processors import context_get_user_role, get_user_dashboards
 from apps.attendance.models import AttendanceRecord, AttendanceSession
 from apps.dashboards.context import system_admin_context
 from apps.virtual_classrooms.models import VirtualClassroom
@@ -94,9 +95,29 @@ class RoleDirectoryPayloadTests(SystemAdminFixture):
         resp = self.client.get(reverse("dashboards:ict"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "roleDirectory")
+        self.assertContains(resp, "classroomsShowArchived")
+        self.assertNotContains(resp, "Employee No.")
 
 
 class PermissionMatrixTests(SystemAdminFixture):
+    def test_legacy_empty_system_admin_group_is_repaired_before_render(self):
+        admin = make_user("empty-sa@tass.test", first="Empty", last="Admin")
+        group = Group.objects.get(name="system_admin")
+        group.permissions.clear()
+        admin.groups.add(group)
+
+        self.client.login(username=admin.email, password=PASSWORD)
+        resp = self.client.get(reverse("dashboards:ict"))
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(group.permissions.count(), 0)
+        codenames = set(
+            "{}.{}".format(permission.content_type.app_label, permission.codename)
+            for permission in group.permissions.all()
+        )
+        self.assertIn("accounts.view_employee_account", codenames)
+        self.assertIn("system_settings.configure_system_settings", codenames)
+
     def test_matrix_reflects_real_group_permissions(self):
         """A granted permission must be checked; an ungranted one must not be."""
         matrix = system_admin_context(self.login_admin())["dashboard_json"]["roleMatrix"]
@@ -233,6 +254,88 @@ class UserRolesApiTests(SystemAdminFixture):
         group_names = set(target.groups.values_list("name", flat=True))
         self.assertIn("teacher", group_names)
         self.assertIn("registrar", group_names)
+
+    def test_multi_role_account_gets_one_switch_link_per_dashboard(self):
+        self.login_admin()
+        target = make_user("switch@tass.test")
+        response = self._post({
+            "user_id": target.pk,
+            "roles": ["teacher", "principal", "elementary_principal", "assistant_principal"],
+        })
+        self.assertEqual(response.status_code, 200)
+        target.refresh_from_db()
+
+        dashboards = get_user_dashboards(target)
+        self.assertEqual(len(dashboards), 3)
+        principal = next(item for item in dashboards if "Principal" in item["label"])
+        self.assertIn("Principal / Elementary Principal", principal["label"])
+        self.assertTrue(all(item["url"].startswith("/") for item in dashboards))
+
+        self.client.force_login(target)
+        dashboard_page = self.client.get(reverse("dashboards:teacher"))
+        self.assertTrue(
+            b"Switch Dashboard" in dashboard_page.content,
+            "A multi-role account should see the dashboard switcher.",
+        )
+
+    def test_multiple_roles_show_all_labels_and_combine_group_permissions(self):
+        self.login_admin()
+        target = make_user("combined@tass.test")
+        teacher_group = Group.objects.get(name="teacher")
+        registrar_group = Group.objects.get(name="registrar")
+        teacher_permission = teacher_group.permissions.first()
+        registrar_permission = registrar_group.permissions.exclude(
+            pk__in=teacher_group.permissions.values("pk")
+        ).first()
+        self.assertIsNotNone(teacher_permission)
+        self.assertIsNotNone(registrar_permission)
+
+        resp = self._post({"user_id": target.pk, "roles": ["teacher", "registrar"]})
+        self.assertEqual(resp.status_code, 200)
+        target.refresh_from_db()
+
+        role_context = context_get_user_role(type("Request", (), {"user": target})())
+        self.assertEqual(
+            role_context["user_role_label"],
+            "Registrar · Teacher",
+        )
+        self.assertIn(
+            teacher_permission.content_type.app_label + "." + teacher_permission.codename,
+            target.get_all_permissions(),
+        )
+        self.assertIn(
+            registrar_permission.content_type.app_label + "." + registrar_permission.codename,
+            target.get_all_permissions(),
+        )
+
+    def test_all_assignable_roles_are_combined_for_labels_and_permissions(self):
+        self.login_admin()
+        target = make_user("allroles@tass.test")
+        role_codes = [code for code, _label in Role.Code.choices]
+
+        resp = self._post({"user_id": target.pk, "roles": role_codes})
+        self.assertEqual(resp.status_code, 200)
+        target.refresh_from_db()
+
+        from apps.accounts.context_processors import ROLE_LABELS, ROLE_ORDER
+
+        expected_labels = " · ".join(ROLE_LABELS[code] for code in ROLE_ORDER if code in role_codes)
+        role_context = context_get_user_role(type("Request", (), {"user": target})())
+        self.assertEqual(role_context["user_role_label"], expected_labels)
+        self.assertEqual(
+            set(target.role_assignments.values_list("role__code", flat=True)),
+            set(role_codes),
+        )
+
+        expected_permissions = set()
+        for code in role_codes:
+            group = Group.objects.get(name=code)
+            expected_permissions.update(
+                permission.content_type.app_label + "." + permission.codename
+                for permission in group.permissions.select_related("content_type")
+            )
+        self.assertTrue(expected_permissions)
+        self.assertTrue(expected_permissions.issubset(target.get_all_permissions()))
 
     def test_replacing_roles_revokes_the_old_ones(self):
         self.login_admin()

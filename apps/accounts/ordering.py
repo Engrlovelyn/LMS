@@ -1,48 +1,15 @@
 """Shared student ordering rule for the whole LMS."""
 
-from django.db.models import F, IntegerField, OuterRef, Subquery
-
-
-def _grade_expression(queryset, prefix):
-    """Return the grade-level expression for the rows in ``queryset``.
-
-    A learner no longer stores their section directly on ``StudentProfile``;
-    the section lives on ``StudentEnrollment``. Rows that are enrollments
-    themselves (``StudentEnrollment`` or ``VirtualClassroomEnrollment``) carry
-    the section for that row, which is what historical rosters must sort by.
-    Plain ``StudentProfile`` rows fall back to the learner's current enrolled
-    section through a subquery so the annotation cannot multiply the rows.
-    """
-    model_fields = {field.name for field in queryset.model._meta.get_fields()}
-    if prefix and "section" in model_fields:
-        return F("section__grade_level")
-    if prefix and "virtual_classroom" in model_fields:
-        return F("virtual_classroom__section__grade_level")
-
-    from apps.academic_structure.models import StudentEnrollment
-
-    student_ref = "pk" if not prefix else "{}pk".format(prefix)
-    current_grade = (
-        StudentEnrollment.objects.filter(
-            student_id=OuterRef(student_ref),
-            status=StudentEnrollment.STATUS_ENROLLED,
-        )
-        .order_by("-academic_year__start_date")
-        .values("section__grade_level")[:1]
-    )
-    return Subquery(current_grade, output_field=IntegerField())
+from django.db.models import F
 
 
 def order_students(queryset, *, prefix="", leading_order=()):
-    """Order students by grade level, surname, then first name A-Z."""
+    """Order every student list alphabetically by surname, then first name."""
     last_field = "{}last_name".format(prefix)
     first_field = "{}first_name".format(prefix)
 
-    return queryset.annotate(
-        _grade_sort=_grade_expression(queryset, prefix),
-    ).order_by(
+    return queryset.order_by(
         *leading_order,
-        F("_grade_sort").asc(nulls_last=True),
         F(last_field).asc(nulls_last=True),
         F(first_field).asc(nulls_last=True),
         "pk",

@@ -9,8 +9,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Avg, Count, Max, Prefetch, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models import Avg, Count, F, Max, Prefetch, Q, Sum, Window
+from django.db.models.functions import RowNumber, TruncDate
 from django.db.utils import DatabaseError, ProgrammingError
 from django.urls import reverse
 
@@ -480,7 +480,7 @@ def _self_profile(user):
     if person is student and student is not None:
         account_no, account_no_label = student.lrn or None, "LRN"
     elif person is employee and employee is not None:
-        account_no, account_no_label = employee.employee_number or None, "Employee No."
+        account_no, account_no_label = None, None
     else:
         account_no, account_no_label = None, "Account No."
 
@@ -625,7 +625,7 @@ def _employee_demo_rows(user_accounts):
             _demo_row(
                 name=account.get("name")
                 or "{} {}".format(profile.first_name, profile.last_name),
-                code=profile.employee_number or account.get("emp", ""),
+                code=getattr(profile, "employee_number", "") or "",
                 gender=_sex_label(profile.sex),
                 birth=(
                     profile.birthdate.isoformat() if profile.birthdate else ""
@@ -688,7 +688,7 @@ def _all_staff_demo_rows():
         rows.append(
             _demo_row(
                 name=name,
-                code=profile.employee_number or "",
+                code=getattr(profile, "employee_number", "") or "",
                 gender=_sex_label(profile.sex),
                 birth=profile.birthdate.isoformat() if profile.birthdate else "",
                 group=role_labels[0] if role_labels else "Unassigned",
@@ -1227,7 +1227,6 @@ def system_admin_context(user):
         prefix="student__",
         leading_order=(
             "academic_year__start_date",
-            "section__grade_level",
         ),
     ):
         sp = se.student
@@ -1407,6 +1406,7 @@ def system_admin_context(user):
         assessment_json.append({
             "id": a.id,
             "title": a.title,
+            "subjectId": a.subject_id,
             "subject": (a.subject.name if a.subject_id else "—"),
             "grade": (a.subject.grade_level if a.subject_id else None),
             "type": (a.get_assessment_type_display() if hasattr(a, "get_assessment_type_display") else (a.assessment_type or "")),
@@ -1565,6 +1565,16 @@ def system_admin_context(user):
         "directory": directory,
         "students": students_json,
         "assessments": assessment_json,
+        "repositorySubjects": [
+            {
+                "id": subject.id,
+                "name": subject.name,
+                "gradeLevel": subject.grade_level,
+            }
+            for subject in Subject.objects.select_related("academic_year").order_by(
+                "grade_level", "name", "academic_year__start_date", "pk"
+            )
+        ],
         "announcements": announcement_json,
         "vcOptions": vc_options,
         "attendance": sa_attendance,
@@ -2209,7 +2219,7 @@ def _teacher_report_data(my_classes):
     still a day the student was not present for the lesson.
     """
     if not my_classes:
-        return {"assessments": [], "students": []}
+        return {"assessments": [], "students": [], "attendance_sessions": 0}
 
     vc_ids = [vc.id for vc in my_classes]
     vc_by_id = {vc.id: vc for vc in my_classes}
@@ -2478,6 +2488,11 @@ def _teacher_report_data(my_classes):
         ],
         "assessment_matrix_columns": [str(a.id) for a in assigns],
         "assessment_matrix": assessment_matrix,
+        # A class session is one AttendanceSession row, independent of how
+        # many student attendance records were captured for it.
+        "attendance_sessions": AttendanceSession.objects.filter(
+            virtual_classroom_id__in=vc_ids
+        ).count(),
         # Assessment.total_possible_score is the sum of its parts' item points,
         # so an assessment with no parts (or no points on its items) has no
         # scale and cannot be turned into a percentage. The score report says
@@ -2694,7 +2709,7 @@ def _series(labels, values):
     return {"labels": list(labels), "values": list(values)}
 
 
-def _school_chart_payload(scopes=None):
+def _school_chart_payload(scopes=None, academic_year=None):
     """School-wide chart series for the Principal and Coordinator dashboards.
 
     Both frontends already declare the shapes they expect above ``const
@@ -2717,12 +2732,15 @@ def _school_chart_payload(scopes=None):
     TOP_CLASSES = 12
     WHOLE_YEAR = "Whole Year"
 
+    classroom_qs = VirtualClassroom.objects.filter(status=STATUS_ACTIVE).select_related(
+        "section", "subject", "teacher__employee_profile"
+    )
+    if academic_year is not None:
+        classroom_qs = classroom_qs.filter(academic_year_id=academic_year.pk)
     classrooms = {
         vc.pk: vc
         for vc in campus.virtual_classrooms_for_campus(
-            VirtualClassroom.objects.filter(status=STATUS_ACTIVE).select_related(
-                "section", "subject", "teacher__employee_profile"
-            ),
+            classroom_qs,
             scopes,
         )
     }
@@ -2742,7 +2760,7 @@ def _school_chart_payload(scopes=None):
         .order_by("session__session_date")
     )[-6:]
     by_period = _series(
-        [row["session__session_date"].strftime("%b %d") for row in day_rows],
+        [row["session__session_date"].strftime("%b %d, %Y") for row in day_rows],
         [
             round(row["present"] * 100 / row["total"]) if row["total"] else 0
             for row in day_rows
@@ -3324,23 +3342,37 @@ def _coordinator_performance_rows(enrolled, active_year=None, limit=40):
 def _weekly_publishing_activity(classrooms=None):
     """Learning-resource placements and assessment assignments per ISO week.
 
-    Returns two ``[(week_label, count), ...]`` lists aligned on the same week
-    axis, oldest first. Only weeks that saw any activity are returned, so an
-    empty table yields two empty lists and the chart keeps its empty state.
+    Returns two ``[(week_label, count), ...]`` lists aligned on the same
+    consecutive ISO-week axis, oldest first. An entirely quiet window yields
+    two empty lists; once activity exists, quiet weeks are included as zeroes.
 
     ``classrooms`` (a ``{pk: vc}`` dict, possibly empty meaning none-in-scope)
     scopes the aggregates to the caller's campus. When ``None`` the whole school
     is counted.
     """
-    cutoff = timezone.now() - timedelta(weeks=WEEKLY_WINDOW)
+    today = timezone.localdate()
+    current_week_start = today - timedelta(days=today.weekday())
+    week_starts = [
+        current_week_start - timedelta(weeks=offset)
+        for offset in reversed(range(WEEKLY_WINDOW))
+    ]
+    window_start = week_starts[0]
+    window_end = current_week_start + timedelta(days=7)
+    start_dt = timezone.make_aware(datetime.datetime.combine(window_start, datetime.time.min))
+    end_dt = timezone.make_aware(datetime.datetime.combine(window_end, datetime.time.min))
 
     def by_week(queryset, field):
         buckets = defaultdict(int)
-        for value in queryset.filter(**{"{}__gte".format(field): cutoff}).values_list(
-            field, flat=True
-        ):
-            iso_year, iso_week, _ = value.isocalendar()
-            buckets[(iso_year, iso_week)] += 1
+        rows = (
+            queryset.filter(**{"{}__gte".format(field): start_dt, "{}__lt".format(field): end_dt})
+            .annotate(activity_date=TruncDate(field))
+            .order_by()
+            .values("activity_date")
+            .annotate(total=Count("pk"))
+        )
+        for row in rows:
+            iso_year, iso_week, _ = row["activity_date"].isocalendar()
+            buckets[(iso_year, iso_week)] += row["total"]
         return buckets
 
     placements = LearningResourcePlacement.objects.all()
@@ -3352,10 +3384,12 @@ def _weekly_publishing_activity(classrooms=None):
     uploads = by_week(placements, "placed_at")
     assessments = by_week(assignments, "assigned_at")
 
-    weeks = sorted(set(uploads) | set(assessments))[-WEEKLY_WINDOW:]
-    labels = [
-        "Week {:02d}".format(week) for _, week in weeks
-    ]
+    weeks = [start.isocalendar()[:2] for start in week_starts]
+    # Keep the chart empty when there has been no recent publishing activity;
+    # otherwise include zero-activity weeks so gaps are not hidden.
+    if not (set(uploads) | set(assessments)):
+        return [], []
+    labels = ["W{:02d} {}".format(week, year) for year, week in weeks]
     return (
         list(zip(labels, [uploads.get(week, 0) for week in weeks])),
         list(zip(labels, [assessments.get(week, 0) for week in weeks])),
@@ -3378,31 +3412,63 @@ def _enrollment_by_grade(classrooms):
 
 
 def teacher_context(user):
-    my_classes = VirtualClassroom.objects.filter(
+    active_roster = order_students(
+        VirtualClassroomEnrollment.objects.filter(
+            status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            student__user__status=User.Status.ACTIVE,
+        ).select_related("student", "student__user"),
+        prefix="student__",
+    )
+    my_classes = list(VirtualClassroom.objects.filter(
         teacher=user, status=STATUS_ACTIVE
-    ).select_related("subject", "section", "academic_year").order_by("subject__name")
+    ).select_related("subject", "section", "academic_year").prefetch_related(
+        Prefetch("enrollments", queryset=active_roster, to_attr="active_dashboard_enrollments")
+    ).order_by("subject__name"))
+    classroom_ids = [vc.pk for vc in my_classes]
+
+    # Class card totals used to run five separate COUNT queries for each
+    # classroom. Batch by classroom so request cost stays flat as teachers are
+    # assigned more classes (especially during simultaneous dashboard loads).
+    topics_by_class = dict(
+        Topic.objects.filter(virtual_classroom_id__in=classroom_ids)
+        .order_by().values_list("virtual_classroom_id")
+        .annotate(total=Count("pk"))
+    )
+    resources_by_class = dict(
+        LearningResourcePlacement.objects.filter(virtual_classroom_id__in=classroom_ids)
+        .order_by().values_list("virtual_classroom_id")
+        .annotate(total=Count("pk"))
+    )
+    assessments_by_class = dict(
+        AssessmentAssignment.objects.filter(virtual_classroom_id__in=classroom_ids)
+        .order_by().values_list("virtual_classroom_id")
+        .annotate(total=Count("assessment_id", distinct=True))
+    )
+    pending_by_class = dict(
+        Submission.objects.filter(
+            assessment_assignment__virtual_classroom_id__in=classroom_ids,
+            graded_at__isnull=True,
+        ).order_by().values_list("assessment_assignment__virtual_classroom_id")
+        .annotate(total=Count("pk"))
+    )
+    students_by_class = dict(
+        VirtualClassroomEnrollment.objects.filter(
+            virtual_classroom_id__in=classroom_ids,
+            status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+        ).order_by().values_list("virtual_classroom_id")
+        .annotate(total=Count("student_id", distinct=True))
+    )
 
     class_items = []
     for vc in my_classes:
-        topics, resources, assessments = _class_counts(vc)
-        submissions = Submission.objects.filter(
-            assessment_assignment__virtual_classroom=vc
-        )
-        pending_grading = submissions.filter(graded_at__isnull=True).count()
-        students_count = (
-            vc.enrollments.filter(status=VirtualClassroomEnrollment.STATUS_ACTIVE)
-            .values("student_id")
-            .distinct()
-            .count()
-        )
         class_items.append(
             {
                 "vc": vc,
-                "topics_count": topics,
-                "resources_count": resources,
-                "assessments_count": assessments,
-                "students_count": students_count,
-                "pending_grading": pending_grading,
+                "topics_count": topics_by_class.get(vc.pk, 0),
+                "resources_count": resources_by_class.get(vc.pk, 0),
+                "assessments_count": assessments_by_class.get(vc.pk, 0),
+                "students_count": students_by_class.get(vc.pk, 0),
+                "pending_grading": pending_by_class.get(vc.pk, 0),
             }
         )
 
@@ -3468,8 +3534,11 @@ def teacher_context(user):
                 "students": item["students_count"],
                 "grade": grade_label,
                 "subject": subj.name,
+                "gradingPeriod": vc.grading_period or "",
                 "year": getattr(vc.academic_year, "label", None) or "",
                 "status": "Active",
+                "schedule": vc.schedule or "",
+                "scheduleDisplay": vc.schedule_display,
                 "color": vc.theme_color or palette[idx % len(palette)],
                 "background": (vc.background_image.url if vc.background_image else ""),
             }
@@ -3528,6 +3597,7 @@ def teacher_context(user):
                 "allowSubmissionLinks": a.allow_submission_links,
                 "revealCorrectAnswers": a.reveal_correct_answers,
                 "shareToRepository": a.share_to_repository,
+                "autoRelease": a.auto_release,
                 "isClosed": bool(a.submission_deadline and a.submission_deadline <= timezone.now()),
                 "archived": a.status == STATUS_ARCHIVED,
                 "classroomId": vc.id,
@@ -3869,13 +3939,7 @@ def teacher_context(user):
     seen_roster = set()
     for item in class_items:
         vc = item["vc"]
-        enrolls = order_students(
-            vc.enrollments.filter(
-                status=VirtualClassroomEnrollment.STATUS_ACTIVE,
-                student__user__status=User.Status.ACTIVE,
-            ).select_related("student", "student__user"),
-            prefix="student__",
-        )
+        enrolls = vc.active_dashboard_enrollments
         for e in enrolls:
             prof = e.student
             key = (vc.id, prof.id)
@@ -4030,16 +4094,13 @@ def _filter_roster_by_campus(directory, students, scopes):
     if campus.WHOLE_SCHOOL in scopes:
         return directory, students
 
+    grade_bands = campus.grade_bands_for(scopes)
+
     def in_band(row, key):
         grade = row.get(key)
         if grade is None:
             return False
-        low, high = campus.ELEMENTARY_GRADE_MIN, campus.ELEMENTARY_GRADE_MAX
-        if campus.HIGH_SCHOOL in scopes:
-            high = campus.HIGH_SCHOOL_GRADE_MAX
-        else:
-            low = campus.HIGH_SCHOOL_GRADE_MIN
-        return low <= grade <= high
+        return any(low <= grade <= high for low, high in grade_bands)
 
     def keep(rows, key):
         return [r for r in rows or [] if in_band(r, key)]
@@ -4170,7 +4231,6 @@ def _roster_directory(active_year_obj):
         prefix="student__",
         leading_order=(
             "academic_year__start_date",
-            "section__grade_level",
         ),
     ):
         sp = se.student
@@ -4261,7 +4321,7 @@ def _initials(full_name):
     return "".join([p[0].upper() for p in full_name.replace(".", " ").split() if p][:2])
 
 
-def _repository_materials_json(limit=12, virtual_classrooms=None):
+def _repository_materials_json(limit=12, virtual_classrooms=None, include_size=True):
     """Recent learning resources as placed into virtual classrooms.
 
     Backs the Learning Material Repository list on the oversight dashboards.
@@ -4289,9 +4349,10 @@ def _repository_materials_json(limit=12, virtual_classrooms=None):
         # the teacher chose plus the size of the file that is actually stored.
         # The old label showed the filename extension, which is not a size and
         # told the reader nothing about the download.
-        m_size = resource_size_label(res)
-        if m_size:
-            m_meta = "{} · {}".format(m_meta, m_size)
+        if include_size:
+            m_size = resource_size_label(res)
+            if m_size:
+                m_meta = "{} · {}".format(m_meta, m_size)
         t_meta = pl.placed_by.get_full_name() if pl.placed_by else "Faculty"
         clabel = ""
         if pl.virtual_classroom and pl.virtual_classroom.section:
@@ -4379,6 +4440,402 @@ def _repository_assessments_json(limit=12, virtual_classrooms=None):
             }
         )
     return rows
+
+
+def _principal_school_insights(user, active_year, vcs, sections, subjects, standing_rows, scopes):
+    """Build campus/year-scoped action lists for the Principal dashboard."""
+    now = timezone.now()
+    recent_cutoff = now - timedelta(days=30)
+    vc_rows = list(vcs.select_related("section", "subject", "teacher"))
+    vc_ids = [vc.pk for vc in vc_rows]
+    section_ids = list(sections.values_list("pk", flat=True))
+    subject_rows = list(subjects.order_by("grade_level", "name"))
+    subject_ids = [subject.pk for subject in subject_rows]
+
+    enrollment_qs = StudentEnrollment.objects.filter(
+        status=StudentEnrollment.STATUS_ENROLLED,
+        section_id__in=section_ids,
+    )
+    if active_year:
+        enrollment_qs = enrollment_qs.filter(academic_year_id=active_year.pk)
+    enrollment_rows = list(
+        enrollment_qs.select_related("student", "section").order_by(
+            "section__grade_level", "section__name", "student__last_name", "student__first_name"
+        )
+    )
+    roster_by_grade = defaultdict(list)
+    roster_by_student = {}
+    for enrollment in enrollment_rows:
+        profile = enrollment.student
+        student_data = {
+            "id": profile.pk,
+            "lrn": profile.lrn or "",
+            "name": _qa_display_name(profile),
+            "grade": enrollment.section.grade_level,
+            "section": enrollment.section.name,
+        }
+        roster_by_grade[enrollment.section.grade_level].append(student_data)
+        roster_by_student[profile.pk] = student_data
+
+    # Readiness: missing advisers, unassigned classrooms, uncovered subjects,
+    # and learners with no grade record in any subject for this year.
+    sections_without_adviser = list(
+        sections.filter(adviser__isnull=True).order_by("grade_level", "name")
+        .values("grade_level", "name")[:20]
+    )
+    unassigned_classrooms = [
+        {
+            "grade": vc.section.grade_level if vc.section_id else None,
+            "section": vc.section.name if vc.section_id else "",
+            "subject": vc.subject.name if vc.subject_id else "Unassigned subject",
+        }
+        for vc in vc_rows if not vc.teacher_id
+    ][:20]
+    covered_subject_ids = {vc.subject_id for vc in vc_rows if vc.subject_id}
+    uncovered_subjects = [
+        {"grade": subject.grade_level, "subject": subject.name}
+        for subject in subject_rows if subject.pk not in covered_subject_ids
+    ][:20]
+    unsectioned_qs = StudentProfile.objects.filter(user__status=User.Status.ACTIVE)
+    if active_year:
+        unsectioned_qs = unsectioned_qs.exclude(
+            enrollments__academic_year_id=active_year.pk,
+            enrollments__status=StudentEnrollment.STATUS_ENROLLED,
+        )
+    if campus.WHOLE_SCHOOL not in scopes:
+        visible_historical_sections = campus.sections_for_campus(Section.objects.all(), scopes)
+        unsectioned_qs = unsectioned_qs.filter(enrollments__section__in=visible_historical_sections)
+    unsectioned_rows = list(
+        unsectioned_qs.order_by("last_name", "first_name").distinct()
+        .values("first_name", "last_name", "lrn")[:10]
+    )
+
+    eligible_by_subject = defaultdict(set)
+    if vc_ids:
+        for vc_id, subject_id, student_id in VirtualClassroomEnrollment.objects.filter(
+            status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            virtual_classroom_id__in=vc_ids,
+        ).values_list("virtual_classroom_id", "virtual_classroom__subject_id", "student_id"):
+            if subject_id:
+                eligible_by_subject[subject_id].add(student_id)
+    grade_qs = StudentGrade.objects.filter(
+        academic_year_id=active_year.pk if active_year else None,
+        subject_id__in=subject_ids,
+    ) if active_year else StudentGrade.objects.none()
+    grade_pairs = set(grade_qs.order_by().values_list("student_id", "subject_id").distinct())
+    missing_grade_rows = []
+    missing_by_student = defaultdict(int)
+    for subject in subject_rows:
+        eligible_ids = eligible_by_subject.get(subject.pk, set())
+        missing_ids = eligible_ids - {student_id for student_id, subject_id in grade_pairs if subject_id == subject.pk}
+        missing = [roster_by_student[student_id] for student_id in missing_ids if student_id in roster_by_student]
+        if missing:
+            missing_grade_rows.append({
+                "grade": subject.grade_level,
+                "subject": subject.name,
+                "missing": len(missing),
+            })
+            for student in missing:
+                missing_by_student[student["id"]] += 1
+    missing_grade_rows.sort(key=lambda row: (-row["missing"], row["grade"], row["subject"]))
+
+    # Attendance risks are calculated from recorded sessions only. A learner
+    # needs at least five records and at least three unexcused absences with a
+    # 10% absence rate before appearing in this follow-up list.
+    attendance_totals = {}
+    if vc_ids and roster_by_student:
+        for row in (
+            AttendanceRecord.objects.filter(
+                session__virtual_classroom_id__in=vc_ids,
+                student_id__in=roster_by_student,
+            )
+            .order_by()
+            .values("student_id")
+            .annotate(
+                sessions=Count("pk"),
+                absent=Count("pk", filter=Q(status__in=(
+                    AttendanceRecord.ABSENT_EXCUSED,
+                    AttendanceRecord.ABSENT_UNEXCUSED,
+                ))),
+                unexcused=Count("pk", filter=Q(status=AttendanceRecord.ABSENT_UNEXCUSED)),
+                late=Count("pk", filter=Q(status=AttendanceRecord.PRESENT_LATE)),
+            )
+        ):
+            attendance_totals[row["student_id"]] = row
+    chronic_absence_rows = []
+    for student_id, row in attendance_totals.items():
+        rate = round(row["absent"] * 100.0 / row["sessions"], 1) if row["sessions"] else 0
+        if row["sessions"] < 5 or row["unexcused"] < 3 or rate < 10:
+            continue
+        student = roster_by_student[student_id]
+        chronic_absence_rows.append({
+            **student,
+            "sessions": row["sessions"],
+            "absences": row["absent"],
+            "unexcused": row["unexcused"],
+            "late": row["late"],
+            "rate": rate,
+        })
+    chronic_absence_rows.sort(key=lambda row: (-row["unexcused"], -row["rate"], row["name"]))
+
+    # Classes that have no attendance session, or have sessions with missing
+    # student marks, need a record-completeness check by the teacher.
+    active_enrollment_pairs = set(
+        VirtualClassroomEnrollment.objects.filter(
+            status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            virtual_classroom_id__in=vc_ids,
+        ).values_list("virtual_classroom_id", "student_id")
+    )
+    active_enrollment_counts = defaultdict(int)
+    for classroom_id, _student_id in active_enrollment_pairs:
+        active_enrollment_counts[classroom_id] += 1
+    sessions_by_vc = defaultdict(lambda: {"sessions": 0, "incomplete": 0})
+    if vc_ids:
+        active_marks_by_session = defaultdict(set)
+        active_session_ids = set(AttendanceSession.objects.filter(
+            virtual_classroom_id__in=vc_ids
+        ).values_list("pk", flat=True))
+        for session_id, student_id in AttendanceRecord.objects.filter(
+            session_id__in=active_session_ids
+        ).values_list("session_id", "student_id"):
+            # Resolve each session to its classroom so removed learners don't
+            # make an incomplete class register look complete.
+            active_marks_by_session[session_id].add(student_id)
+        session_classroom = dict(AttendanceSession.objects.filter(
+            pk__in=active_session_ids
+        ).values_list("pk", "virtual_classroom_id"))
+        active_incomplete_sessions = defaultdict(int)
+        for session_id, classroom_id in session_classroom.items():
+            marked_active = sum(
+                1 for student_id in active_marks_by_session.get(session_id, set())
+                if (classroom_id, student_id) in active_enrollment_pairs
+            )
+            if marked_active < active_enrollment_counts.get(classroom_id, 0):
+                active_incomplete_sessions[classroom_id] += 1
+        for row in (
+            AttendanceSession.objects.filter(virtual_classroom_id__in=vc_ids)
+            .order_by()
+            .values("pk", "virtual_classroom_id")
+            .annotate(marked=Count("records__pk"))
+        ):
+            bucket = sessions_by_vc[row["virtual_classroom_id"]]
+            bucket["sessions"] += 1
+            bucket["incomplete"] = active_incomplete_sessions.get(row["virtual_classroom_id"], 0)
+    attendance_followup = []
+    for vc in vc_rows:
+        bucket = sessions_by_vc[vc.pk]
+        if not bucket["sessions"] or bucket["incomplete"]:
+            attendance_followup.append({
+                "grade": vc.section.grade_level if vc.section_id else None,
+                "section": vc.section.name if vc.section_id else "",
+                "subject": vc.subject.name if vc.subject_id else "",
+                "teacher": vc.teacher.get_full_name() if vc.teacher_id else "No teacher assigned",
+                "sessions": bucket["sessions"],
+                "incomplete": bucket["incomplete"],
+            })
+    attendance_followup.sort(key=lambda row: (row["sessions"] > 0, row["grade"] or 0, row["section"], row["subject"]))
+
+    # Assessments overdue with missing submissions, plus subjective submissions
+    # that are still awaiting manual grading.
+    assignment_rows = list(
+        AssessmentAssignment.objects.filter(virtual_classroom_id__in=vc_ids)
+        .select_related("assessment", "virtual_classroom__section", "virtual_classroom__subject", "virtual_classroom__teacher")
+        .order_by("assessment__submission_deadline", "assessment__title")
+    ) if vc_ids else []
+    assignment_ids = [assignment.pk for assignment in assignment_rows]
+    submission_counts = defaultdict(int)
+    if assignment_ids:
+        assignment_classrooms = {
+            assignment.pk: assignment.virtual_classroom_id for assignment in assignment_rows
+        }
+        for assignment_id, student_id in Submission.objects.filter(
+            assessment_assignment_id__in=assignment_ids
+        ).values_list("assessment_assignment_id", "student_id"):
+            classroom_id = assignment_classrooms.get(assignment_id)
+            if (classroom_id, student_id) in active_enrollment_pairs:
+                submission_counts[assignment_id] += 1
+    assigned_student_counts = active_enrollment_counts
+    overdue_rows = []
+    for assignment in assignment_rows:
+        assessment = assignment.assessment
+        deadline = assessment.submission_deadline if assessment else None
+        if not deadline or deadline >= now:
+            continue
+        missing = max(
+            assigned_student_counts.get(assignment.virtual_classroom_id, 0)
+            - submission_counts.get(assignment.pk, 0),
+            0,
+        )
+        if not missing:
+            continue
+        vc = assignment.virtual_classroom
+        overdue_rows.append({
+            "title": assessment.title,
+            "grade": vc.section.grade_level if vc.section_id else None,
+            "section": vc.section.name if vc.section_id else "",
+            "subject": vc.subject.name if vc.subject_id else "",
+            "missing": missing,
+            "deadline": timezone.localtime(deadline).strftime("%b %d, %Y"),
+        })
+    subjective_assessment_ids = set(
+        AssessmentPart.objects.filter(
+            question_type__in=AssessmentPart.SUBJECTIVE_TYPES,
+            assessment_id__in={a.assessment_id for a in assignment_rows},
+        ).values_list("assessment_id", flat=True)
+    )
+    manual_grading_rows = []
+    if subjective_assessment_ids:
+        manual_qs = Submission.objects.filter(
+            assessment_assignment_id__in=assignment_ids,
+            assessment_assignment__assessment_id__in=subjective_assessment_ids,
+        ).exclude(grading_status=Submission.GRADING_COMPLETE)
+        for row in (
+            manual_qs.order_by()
+            .values("assessment_assignment__assessment__title", "assessment_assignment__virtual_classroom__section__grade_level", "assessment_assignment__virtual_classroom__section__name", "assessment_assignment__virtual_classroom__subject__name")
+            .annotate(count=Count("pk"))
+            .order_by("-count")[:10]
+        ):
+            manual_grading_rows.append({
+                "title": row["assessment_assignment__assessment__title"],
+                "grade": row["assessment_assignment__virtual_classroom__section__grade_level"],
+                "section": row["assessment_assignment__virtual_classroom__section__name"] or "",
+                "subject": row["assessment_assignment__virtual_classroom__subject__name"] or "",
+                "count": row["count"],
+            })
+        manual_grading_count = manual_qs.count()
+    else:
+        manual_grading_count = 0
+
+    # Classes with no material or assessment activity in the last 30 days.
+    recent_materials = set(
+        LearningResourcePlacement.objects.filter(
+            virtual_classroom_id__in=vc_ids, placed_at__gte=recent_cutoff
+        ).values_list("virtual_classroom_id", flat=True)
+    ) if vc_ids else set()
+    recent_assessments = set(
+        AssessmentAssignment.objects.filter(
+            virtual_classroom_id__in=vc_ids, assigned_at__gte=recent_cutoff
+        ).values_list("virtual_classroom_id", flat=True)
+    ) if vc_ids else set()
+    inactive_class_rows = [
+        {
+            "grade": vc.section.grade_level if vc.section_id else None,
+            "section": vc.section.name if vc.section_id else "",
+            "subject": vc.subject.name if vc.subject_id else "",
+            "teacher": vc.teacher.get_full_name() if vc.teacher_id else "No teacher assigned",
+        }
+        for vc in vc_rows if vc.pk not in recent_materials and vc.pk not in recent_assessments
+    ][:20]
+
+    # Combine academic and attendance signals so the principal gets one
+    # student-support list instead of separate, potentially duplicated lists.
+    support = {}
+    for row in standing_rows:
+        if row.get("at_risk"):
+            key = (row.get("lrn") or row["name"]).casefold()
+            support[key] = {
+                "name": row["name"], "lrn": row.get("lrn") or "",
+                "grade": row.get("grade"), "section": row.get("section") or "",
+                "average": row.get("average"), "issues": ["Below 75 average"],
+            }
+    for row in chronic_absence_rows:
+        key = (row.get("lrn") or row["name"]).casefold()
+        item = support.setdefault(key, {
+            "name": row["name"], "lrn": row.get("lrn") or "",
+            "grade": row.get("grade"), "section": row.get("section") or "",
+            "average": None, "issues": [],
+        })
+        item["issues"].append("Frequent unexcused absences")
+        item["sessions"] = row["sessions"]
+        item["unexcused"] = row["unexcused"]
+    support_rows = sorted(
+        support.values(),
+        key=lambda row: (-(row.get("unexcused") or 0), row.get("average") if row.get("average") is not None else 101, row["name"]),
+    )[:20]
+
+    # Current year against the latest earlier year, with campus and historical
+    # enrollment scope applied independently to each snapshot.
+    previous_year = None
+    if active_year:
+        previous_year = AcademicYear.objects.filter(start_date__lt=active_year.start_date).order_by("-start_date").first()
+
+    def year_snapshot(year):
+        if not year:
+            return None
+        year_vcs = campus.virtual_classrooms_for_campus(
+            VirtualClassroom.objects.filter(academic_year_id=year.pk).select_related("section"), scopes
+        )
+        if year.pk == getattr(active_year, "pk", None):
+            year_vcs = year_vcs.filter(status=STATUS_ACTIVE)
+        year_sections = campus.sections_for_campus(
+            Section.objects.filter(academic_year_id=year.pk), scopes
+        )
+        year_subjects = campus.subjects_for_campus(
+            Subject.objects.filter(academic_year_id=year.pk), scopes
+        )
+        enroll_qs = StudentEnrollment.objects.filter(
+            academic_year_id=year.pk, section__in=year_sections
+        )
+        if year.pk == getattr(active_year, "pk", None):
+            enroll_qs = enroll_qs.filter(status=StudentEnrollment.STATUS_ENROLLED)
+        vc_ids_for_year = list(year_vcs.values_list("pk", flat=True))
+        att = AttendanceRecord.objects.filter(session__virtual_classroom_id__in=vc_ids_for_year)
+        att_counts = att.aggregate(
+            total=Count("pk"), present=Count("pk", filter=Q(status__in=PRESENT_STATUSES))
+        )
+        grade_avg = StudentGrade.objects.filter(
+            academic_year_id=year.pk,
+            subject__in=year_subjects,
+        ).aggregate(avg=Avg("grade_value"))["avg"]
+        return {
+            "year": year.label,
+            "students": enroll_qs.values("student_id").distinct().count(),
+            "classes": year_vcs.count(),
+            "averageGrade": round(float(grade_avg), 1) if grade_avg is not None else None,
+            "attendanceRate": round(att_counts["present"] * 100.0 / att_counts["total"], 1) if att_counts["total"] else None,
+        }
+
+    return {
+        "readiness": {
+            "sectionsWithoutAdviser": sections_without_adviser,
+            "sectionsWithoutAdviserCount": sections.filter(adviser__isnull=True).count(),
+            "unassignedClassrooms": unassigned_classrooms,
+            "unassignedClassroomCount": sum(1 for vc in vc_rows if not vc.teacher_id),
+            "subjectsWithoutClass": uncovered_subjects,
+            "subjectsWithoutClassCount": sum(1 for subject in subject_rows if subject.pk not in covered_subject_ids),
+            "unsectionedStudents": {
+                "count": unsectioned_qs.distinct().count(),
+                "sample": [
+                    {"name": " ".join(filter(None, [row["first_name"], row["last_name"]])) or row["lrn"] or "Student", "lrn": row["lrn"] or ""}
+                    for row in unsectioned_rows
+                ],
+            },
+            "missingGrades": missing_grade_rows[:12],
+            "missingGradeRecordCount": sum(row["missing"] for row in missing_grade_rows),
+        },
+        "attendance": {
+            "chronicAbsences": chronic_absence_rows[:12],
+            "chronicAbsenceCount": len(chronic_absence_rows),
+            "classFollowUp": attendance_followup[:12],
+            "classFollowUpCount": len(attendance_followup),
+        },
+        "assessmentFollowUp": {
+            "overdue": overdue_rows[:12],
+            "overdueCount": len(overdue_rows),
+            "awaitingManualGrades": manual_grading_rows,
+            "manualGradingCount": manual_grading_count,
+        },
+        "teacherFollowUp": {
+            "inactiveClasses": inactive_class_rows,
+            "inactiveClassCount": sum(1 for vc in vc_rows if vc.pk not in recent_materials and vc.pk not in recent_assessments),
+        },
+        "studentSupport": support_rows,
+        "studentSupportCount": len(support),
+        "yearComparison": {
+            "current": year_snapshot(active_year),
+            "previous": year_snapshot(previous_year),
+        },
+    }
 
 
 def principal_context(user, academic_year=None):
@@ -4498,30 +4955,80 @@ def principal_context(user, academic_year=None):
     if current:
         teacher_vcs = teacher_vcs.filter(academic_year_id=current)
     teacher_vcs = campus.virtual_classrooms_for_campus(teacher_vcs, scopes)
+    teacher_vc_ids = list(teacher_vcs.values_list("pk", flat=True))
 
-    # The activity bars and frequency badge used to issue eight queries for
-    # every teacher (a weekly count plus one count per day). Fetch the same
-    # seven-day window in one grouped query so this school-wide report remains
-    # responsive when the staff roster grows.
+    # Posting activity is measured from actual material placements and
+    # assessment assignments, grouped into four rolling seven-day buckets.
     activity_now = timezone.now()
-    activity_since = activity_now - timedelta(days=7)
-    activity_start_date = timezone.localdate(activity_since)
-    activity_by_teacher = defaultdict(lambda: {"weekly": 0, "daily": {}})
-    for activity_row in (
-        ActivityLog.objects.filter(
-            user_id__in=teacher_ids,
-            timestamp__date__gte=activity_start_date,
+    activity_week_since = activity_now - timedelta(days=7)
+    activity_month_since = activity_now - timedelta(days=30)
+    # Detail-page posting charts use the selected teacher's actual uploads and
+    # assessment assignments over the last four weeks, in that teacher's
+    # classrooms for the selected academic year/campus.
+    posting_since = activity_now - timedelta(days=28)
+    posting_start_date = timezone.localdate(posting_since)
+    posting_labels = [
+        (posting_start_date + timedelta(days=7 * week)).strftime("%b %d")
+        for week in range(4)
+    ]
+    posting_by_teacher = defaultdict(
+        lambda: {"materials": [0, 0, 0, 0], "assessments": [0, 0, 0, 0]}
+    )
+    for post_row in (
+        LearningResourcePlacement.objects.filter(
+            placed_by_id__in=teacher_ids,
+            virtual_classroom_id__in=teacher_vc_ids,
+            placed_at__gte=posting_since,
         )
-        .annotate(activity_day=TruncDate("timestamp"))
-        .values("user_id", "activity_day")
-        .annotate(
-            daily_count=Count("pk"),
-            weekly_count=Count("pk", filter=Q(timestamp__gte=activity_since)),
-        )
+        .annotate(post_day=TruncDate("placed_at"))
+        .order_by()
+        .values("placed_by_id", "post_day")
+        .annotate(total=Count("pk"))
     ):
-        counts = activity_by_teacher[activity_row["user_id"]]
-        counts["daily"][activity_row["activity_day"]] = activity_row["daily_count"]
-        counts["weekly"] += activity_row["weekly_count"]
+        week = min(max((post_row["post_day"] - posting_start_date).days // 7, 0), 3)
+        posting_by_teacher[post_row["placed_by_id"]]["materials"][week] += post_row["total"]
+    for post_row in (
+        AssessmentAssignment.objects.filter(
+            virtual_classroom_id__in=teacher_vc_ids,
+            assigned_at__gte=posting_since,
+        )
+        .annotate(post_day=TruncDate("assigned_at"))
+        .order_by()
+        .values("virtual_classroom__teacher_id", "post_day")
+        .annotate(total=Count("pk"))
+    ):
+        week = min(max((post_row["post_day"] - posting_start_date).days // 7, 0), 3)
+        posting_by_teacher[post_row["virtual_classroom__teacher_id"]]["assessments"][week] += post_row["total"]
+
+    current_week_start = timezone.localdate(activity_now) - timedelta(days=timezone.localdate(activity_now).weekday())
+    current_week_start_dt = timezone.make_aware(datetime.datetime.combine(current_week_start, datetime.time.min))
+    current_week_end_dt = current_week_start_dt + timedelta(days=7)
+    posting_daily_by_teacher = defaultdict(lambda: defaultdict(int))
+    for post_row in (
+        LearningResourcePlacement.objects.filter(
+            placed_by_id__in=teacher_ids,
+            virtual_classroom_id__in=teacher_vc_ids,
+            placed_at__gte=current_week_start_dt,
+            placed_at__lt=current_week_end_dt,
+        )
+        .annotate(post_day=TruncDate("placed_at"))
+        .order_by()
+        .values("placed_by_id", "post_day")
+        .annotate(total=Count("pk"))
+    ):
+        posting_daily_by_teacher[post_row["placed_by_id"]][post_row["post_day"]] += post_row["total"]
+    for post_row in (
+        AssessmentAssignment.objects.filter(
+            virtual_classroom_id__in=teacher_vc_ids,
+            assigned_at__gte=current_week_start_dt,
+            assigned_at__lt=current_week_end_dt,
+        )
+        .annotate(post_day=TruncDate("assigned_at"))
+        .order_by()
+        .values("virtual_classroom__teacher_id", "post_day")
+        .annotate(total=Count("pk"))
+    ):
+        posting_daily_by_teacher[post_row["virtual_classroom__teacher_id"]][post_row["post_day"]] += post_row["total"]
 
     teacher_class_counts = dict(
         teacher_vcs.order_by().values_list("teacher_id").annotate(n=Count("pk"))
@@ -4535,12 +5042,20 @@ def principal_context(user, academic_year=None):
         .values_list("virtual_classroom__teacher_id")
         .annotate(n=Count("student_id", distinct=True))
     )
-    teacher_upload_counts = dict(
-        LearningResourcePlacement.objects.filter(placed_by_id__in=teacher_ids)
+    teacher_upload_counts = {
+        row["placed_by_id"]: row
+        for row in LearningResourcePlacement.objects.filter(
+            placed_by_id__in=teacher_ids,
+            virtual_classroom_id__in=teacher_vc_ids,
+        )
         .order_by()
-        .values_list("placed_by_id")
-        .annotate(n=Count("pk"))
-    )
+        .values("placed_by_id")
+        .annotate(
+            all=Count("pk"),
+            week=Count("pk", filter=Q(placed_at__gte=activity_week_since)),
+            month=Count("pk", filter=Q(placed_at__gte=activity_month_since)),
+        )
+    }
     teacher_announcement_counts = dict(
         ClassAnnouncement.objects.filter(virtual_classroom__in=teacher_vcs)
         .order_by()
@@ -4564,15 +5079,42 @@ def principal_context(user, academic_year=None):
         assignments_by_teacher[assignment.virtual_classroom.teacher_id].append(
             assignment
         )
-    teacher_scores = dict(
-        Submission.objects.filter(
-            assessment_assignment_id__in=[assignment.pk for assignment in teacher_assignments],
-            total_score__isnull=False,
+    teacher_submission_stats = {
+        row["assessment_assignment_id"]: row
+        for row in Submission.objects.filter(
+            assessment_assignment_id__in=[assignment.pk for assignment in teacher_assignments]
         )
         .order_by()
-        .values_list("assessment_assignment_id")
-        .annotate(avg_score=Avg("total_score"))
-    )
+        .values("assessment_assignment_id")
+        .annotate(submissions=Count("pk"), average=Avg("total_score"))
+    }
+    teacher_materials = defaultdict(list)
+    for placement in (
+        LearningResourcePlacement.objects.filter(
+            placed_by_id__in=teacher_ids,
+            virtual_classroom_id__in=teacher_vc_ids,
+        )
+        .select_related("resource", "virtual_classroom__section")
+        .annotate(
+            detail_rank=Window(
+                expression=RowNumber(),
+                partition_by=[F("placed_by_id")],
+                order_by=F("placed_at").desc(),
+            )
+        )
+        .filter(detail_rank__lte=10)
+        .order_by("placed_by_id", "-placed_at")
+    ):
+        resource = placement.resource
+        resource_type = resource.resource_type if resource else "document"
+        resource_info = _RESOURCE_TYPE_ICON.get(resource_type) or {}
+        teacher_materials[placement.placed_by_id].append({
+            "type": resource_info.get("cls", "doc"),
+            "icon": resource_info.get("icon", "fa-solid fa-file"),
+            "name": resource.title if resource else "Learning Resource",
+            "meta": dict(resource.RESOURCE_TYPE_CHOICES).get(resource_type, "File") if resource else "File",
+            "date": timezone.localtime(placement.placed_at).strftime("%b %d, %Y"),
+        })
     teacher_attendance = defaultdict(list)
     for row in (
         AttendanceRecord.objects.filter(session__virtual_classroom__in=teacher_vcs)
@@ -4609,14 +5151,21 @@ def principal_context(user, academic_year=None):
     for idx, t in enumerate(teachers):
         t_classes = teacher_class_counts.get(t.pk, 0)
         t_students = teacher_student_counts.get(t.pk, 0)
-        t_uploads = teacher_upload_counts.get(t.pk, 0)
+        upload_stats = teacher_upload_counts.get(t.pk, {})
+        t_uploads = upload_stats.get("all", 0)
         t_assessments = assignments_by_teacher.get(t.pk, [])
         t_assess = len(t_assessments)
+        assessment_period_counts = {
+            "all": t_assess,
+            "week": sum(1 for aa in t_assessments if aa.assigned_at and aa.assigned_at >= activity_week_since),
+            "month": sum(1 for aa in t_assessments if aa.assigned_at and aa.assigned_at >= activity_month_since),
+        }
         t_performance = {"labels": [], "values": []}
         for assignment in t_assessments:
             assessment = assignment.assessment
             possible = float(assessment.total_possible_score or 0) if assessment else 0
-            average = teacher_scores.get(assignment.id)
+            submission_stats = teacher_submission_stats.get(assignment.id, {})
+            average = submission_stats.get("average")
             if possible <= 0 or average is None:
                 continue
             label = assessment.title or "Assessment"
@@ -4627,6 +5176,21 @@ def principal_context(user, academic_year=None):
             if len(t_performance["labels"]) >= 8:
                 break
         t_ann = teacher_announcement_counts.get(t.pk, 0)
+        assessment_list = []
+        for assignment in t_assessments[:20]:
+            assessment = assignment.assessment
+            submission_stats = teacher_submission_stats.get(assignment.pk, {})
+            possible = float(assessment.total_possible_score or 0) if assessment else 0
+            average = submission_stats.get("average")
+            assessment_list.append({
+                "title": assessment.title if assessment else "Assessment",
+                "type": assessment.get_assessment_method_display() if assessment else "Assessment",
+                "deadline": timezone.localtime(assessment.submission_deadline).strftime("%b %d, %Y")
+                if assessment and assessment.submission_deadline else "Not set",
+                "submissions": submission_stats.get("submissions", 0),
+                "average": round(float(average) * 100 / possible, 1)
+                if average is not None and possible > 0 else None,
+            })
         t_attendance = []
         for row in teacher_attendance.get(t.pk, []):
             total = row["total"]
@@ -4643,15 +5207,18 @@ def principal_context(user, academic_year=None):
         name = t.get_full_name() or t.email
         initials = "".join([p[0].upper() for p in name.replace(".", " ").split() if p][:2]) or (t.email[0:2].upper() if t.email else "?")
         subj = teacher_subjects.get(t.pk, "")
-        activity_counts = activity_by_teacher[t.pk]
-        weekly = activity_counts["weekly"]
-        freq = "high" if t_classes >= 4 or weekly >= 3 else ("mid" if t_classes >= 2 or weekly else "low")
-        bars = []
-        for d in range(7):
-            day = activity_now - timedelta(days=d)
-            ct = activity_counts["daily"].get(timezone.localdate(day), 0)
-            bars.append(3 if ct >= 3 else ct)
-        bars.reverse()
+        posting_activity = posting_by_teacher[t.pk]
+        weekly_posts = (
+            upload_stats.get("week", 0) + assessment_period_counts["week"]
+        )
+        freq = "high" if weekly_posts >= 3 else ("mid" if weekly_posts else "low")
+        bars = [
+            min(
+                posting_daily_by_teacher[t.pk].get(current_week_start + timedelta(days=day), 0),
+                5,
+            )
+            for day in range(7)
+        ]
         profile = getattr(t, "employee_profile", None)
         teachers_json.append(
             {
@@ -4665,6 +5232,24 @@ def principal_context(user, academic_year=None):
                 "students": t_students,
                 "uploads": t_uploads,
                 "assessments": t_assess,
+                "periodMetrics": {
+                    period: {
+                        "materials": upload_stats.get(period, 0 if period != "all" else t_uploads),
+                        "assessments": assessment_period_counts[period],
+                    }
+                    for period in ("week", "month", "all")
+                },
+                "materialsList": teacher_materials.get(t.pk, []),
+                "assessmentsList": assessment_list,
+                "postingActivity": {
+                    "labels": posting_labels,
+                    "materials": posting_activity["materials"],
+                    "assessments": posting_activity["assessments"],
+                },
+                "contentBreakdown": {
+                    "labels": ["Materials", "Assessments", "Announcements"],
+                    "values": [t_uploads, t_assess, t_ann],
+                },
                 "performance": t_performance,
                 "attendance": t_attendance,
                 "announcements": t_ann,
@@ -4715,7 +5300,9 @@ def principal_context(user, academic_year=None):
             }
         )
 
-    materials_json = _repository_materials_json(virtual_classrooms=vcs)
+    materials_json = _repository_materials_json(
+        virtual_classrooms=vcs
+    )
     assessments_json = _repository_assessments_json(virtual_classrooms=vcs)
 
     attendance_class_rows = list(
@@ -4871,6 +5458,80 @@ def principal_context(user, academic_year=None):
     standing_rows = _qa_guarded(
         lambda: academic_standing_rows(active_year, principal_sections)
     ) or []
+    school_insights = _qa_guarded(
+        lambda: _principal_school_insights(
+            user, active_year, vcs, sections, subjects, standing_rows, scopes
+        )
+    ) or {}
+
+    # The repositories use shared archive records, not recent classroom
+    # assignments. Keep these records campus-scoped just like the rest of the
+    # Principal's academic data.
+    repo_assessments_qs = (
+        Assessment.objects.filter(share_to_repository=True)
+        .select_related("subject")
+        .prefetch_related("parts")
+        .annotate(repository_share_count=Count("assignments", distinct=True))
+    )
+    repo_assessments_qs = campus.assessments_for_campus(repo_assessments_qs, scopes)
+    repo_assessment_rows = []
+    repo_subjects = {subject.pk: subject for subject in subjects}
+    for assessment in repo_assessments_qs.order_by(
+        "subject__grade_level", "subject__name", "title", "pk"
+    ):
+        if assessment.subject_id:
+            repo_subjects[assessment.subject_id] = assessment.subject
+        parts = list(assessment.parts.all())
+        questions = []
+        for part in parts:
+            mode = "objective" if part.is_objective else "manual"
+            for item in (part.items or {}).values():
+                questions.append({
+                    "points": item.get("point", 0) if isinstance(item, dict) else 0,
+                    "mode": mode,
+                })
+        attachment = next((part for part in parts if part.attached_file), None)
+        attachment_url = ""
+        attachment_name = ""
+        if attachment:
+            attachment_url = reverse(
+                "assessments:assessment_attachment",
+                args=[assessment.pk, attachment.pk],
+            )
+            attachment_name = str(attachment.attached_file.name).rsplit("/", 1)[-1]
+        repo_assessment_rows.append({
+            "id": assessment.pk,
+            "title": assessment.title,
+            "subject": assessment.subject.name if assessment.subject_id else "",
+            "subjectId": assessment.subject_id,
+            "gradeLevel": assessment.subject.grade_level if assessment.subject_id else None,
+            "type": assessment.get_assessment_method_display(),
+            "items": len(questions),
+            "questions": questions,
+            "parts": [{
+                "label": part.get_question_type_display(),
+                "mode": "objective" if part.is_objective else "manual",
+            } for part in parts],
+            "attachmentUrl": attachment_url,
+            "attachmentName": attachment_name,
+            "meta": timezone.localtime(assessment.submission_deadline).strftime("%b %d, %Y")
+            if assessment.submission_deadline else "",
+            "shares": assessment.repository_share_count,
+            "updated": timezone.localtime(assessment.created_at).strftime("%b %d, %Y")
+            if assessment.created_at else "",
+        })
+    repo_subject_rows = [
+        {
+            "id": subject.pk,
+            "name": subject.name,
+            "gradeLevel": subject.grade_level,
+            "gradingPeriod": subject.grading_period,
+        }
+        for subject in sorted(
+            repo_subjects.values(),
+            key=lambda subject: (subject.grade_level, subject.name.casefold(), subject.grading_period, subject.pk),
+        )
+    ]
 
     dashboard_json = {
         "profile": _self_profile(user),
@@ -4909,7 +5570,7 @@ def principal_context(user, academic_year=None):
         },
         # Chart series for the Principal's attendance / performance / teacher
         # panels. Shapes are documented above `const prinCharts`.
-        "charts": _school_chart_payload(scopes),
+        "charts": _school_chart_payload(scopes, active_year),
         "stats": {
             "teachers": len(teachers_json),
             "students": student_count,
@@ -4932,12 +5593,15 @@ def principal_context(user, academic_year=None):
         "classes": classes_json,
         "materials": materials_json,
         "assessments": assessments_json,
+        "assessment_repository": repo_assessment_rows,
+        "assessment_repository_subjects": repo_subject_rows,
         "attendance": attendance_rows_json,
         "activity": activity_json,
         "announcements": ann_json,
         "directory": roster_directory,
         "students": roster_students,
         "standing": standing_rows,
+        "schoolInsights": school_insights,
         # Per-class rows for the Student Performance + Analytics overview tables.
         "performance": _performance_class_rows(vcs, active_year),
         "enrollStudents": enroll_rows,
@@ -5212,7 +5876,7 @@ def assistant_principal_context(user):
         "academicYears": academic_years_json,
         # Chart series for the Coordinator's score / attendance / assessment
         # panels. Shapes are documented above `const acCharts`.
-        "charts": _school_chart_payload(scopes),
+        "charts": _school_chart_payload(scopes, active_year),
         "stats": {
             "sections": sections.count(),
             "subjects": subjects.count(),
@@ -5460,6 +6124,8 @@ def student_context(user):
             status = "closed"
         elif dl and dl <= now:
             status = "overdue"
+        elif not a.auto_release:
+            status = "scheduled"
         elif a.available_at and a.available_at > now:
             status = "scheduled"
         elif a.lifecycle_stage == Assessment.STAGE_COMPLETED:

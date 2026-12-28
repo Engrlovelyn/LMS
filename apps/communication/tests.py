@@ -229,6 +229,7 @@ class SchoolAnnouncementAudienceTests(TestCase):
         )
         cls.role_ep = Role.objects.get_or_create(code="elementary_principal")[0]
         cls.role_hs = Role.objects.get_or_create(code="principal")[0]
+        cls.role_ap = Role.objects.get_or_create(code="assistant_principal")[0]
 
     def _login_principal(self, email, role_code, role_obj):
         from apps.accounts.models import RoleAssignment
@@ -255,20 +256,31 @@ class SchoolAnnouncementAudienceTests(TestCase):
         self.assertIn("Whole School", titles)
         self.assertNotIn("HS Only", titles)
 
-    def test_hs_principal_reads_only_its_campus_feed(self):
-        user = self._login_principal("hsp@tass.local", "principal", self.role_hs)
+    def test_assistant_principal_reads_only_its_campus_feed(self):
+        user = self._login_principal(
+            "ap@tass.local", "assistant_principal", self.role_ap
+        )
         titles = self._readable_titles(user)
         self.assertIn("HS Only", titles)
         self.assertIn("Whole School", titles)
         self.assertNotIn("Elem Only", titles)
 
     def test_module_page_is_campus_filtered(self):
-        self._login_principal("hsp2@tass.local", "principal", self.role_hs)
+        self._login_principal(
+            "ap2@tass.local", "assistant_principal", self.role_ap
+        )
         resp = self.client.get(reverse("communication:announcements"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "HS Only")
         self.assertContains(resp, "Whole School")
         self.assertNotContains(resp, "Elem Only")
+
+    def test_whole_school_principal_reads_all_campus_feeds(self):
+        user = self._login_principal("principal@tass.local", "principal", self.role_hs)
+        titles = self._readable_titles(user)
+        self.assertIn("HS Only", titles)
+        self.assertIn("Elem Only", titles)
+        self.assertIn("Whole School", titles)
 
     def test_elem_principal_cannot_post_to_high_school(self):
         from apps.accounts.campus import can_post_to_campus

@@ -77,30 +77,30 @@ class DirectoryOrderingTests(TestCase):
             )
             cls.teachers.append(user)
 
-    def test_student_profiles_are_sorted_by_grade_then_surname(self):
+    def test_student_profiles_are_sorted_alphabetically_by_surname(self):
         ordered = order_students(StudentProfile.objects.all())
         self.assertEqual(
             list(ordered.values_list("last_name", flat=True)),
-            ["Adams", "Baker", "Zulu", "Aaron"],
+            ["Aaron", "Adams", "Baker", "Zulu"],
         )
 
-    def test_section_rosters_are_sorted_by_grade_then_surname(self):
+    def test_section_rosters_are_sorted_alphabetically_by_surname(self):
         enrollments = order_students(
             StudentEnrollment.objects.select_related("student"), prefix="student__"
         )
         self.assertEqual(
             list(enrollments.values_list("student__last_name", flat=True)),
-            ["Adams", "Baker", "Zulu", "Aaron"],
+            ["Aaron", "Adams", "Baker", "Zulu"],
         )
 
-    def test_virtual_classroom_rosters_are_sorted_by_grade_then_surname(self):
+    def test_virtual_classroom_rosters_are_sorted_alphabetically_by_surname(self):
         enrollments = order_students(
             VirtualClassroomEnrollment.objects.select_related("student"),
             prefix="student__",
         )
         self.assertEqual(
             list(enrollments.values_list("student__last_name", flat=True)),
-            ["Adams", "Baker", "Zulu", "Aaron"],
+            ["Aaron", "Adams", "Baker", "Zulu"],
         )
 
     def test_teachers_are_sorted_by_employee_surname(self):

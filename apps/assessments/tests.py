@@ -6,6 +6,7 @@ into one row, and that non-students / non-enrolled users are refused.
 """
 
 import datetime
+import base64
 import json
 from decimal import Decimal
 
@@ -162,6 +163,34 @@ class ProctoringEventTests(TestCase):
             1,
         )
 
+    def test_screenshot_focus_loss_is_reported_only_as_screenshot(self):
+        self.client.login(username=self.student.email, password="pw")
+        self._post("screenshot_key")
+        response = self._post("focus_lost")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["recorded"])
+        self.assertEqual(
+            list(AssessmentProctoringEvent.objects.filter(
+                assessment=self.assessment, student=self.profile
+            ).values_list("event_type", flat=True)),
+            ["screenshot_key"],
+        )
+
+    def test_blur_and_hidden_visibility_collapse_to_one_window_alert(self):
+        self.client.login(username=self.student.email, password="pw")
+        self._post("focus_lost")
+        response = self._post("visibility_hidden")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["recorded"])
+        self.assertEqual(
+            AssessmentProctoringEvent.objects.filter(
+                assessment=self.assessment,
+                student=self.profile,
+                event_type__in=["focus_lost", "visibility_hidden"],
+            ).count(),
+            1,
+        )
+
     def test_tab_switch_event_notifies_the_classroom_teacher(self):
         self.client.login(username=self.student.email, password="pw")
         response = self._post("visibility_hidden")
@@ -243,6 +272,50 @@ class AssessmentAttemptAutosaveTests(TestCase):
             Permission.objects.get(codename="create_assessment_custom")
         )
 
+    def test_teacher_can_hold_release_until_opening_it_later(self):
+        payload = {
+            "virtual_classroom_id": self.vc.pk,
+            "title": "Held Quiz",
+            "type": "Quiz",
+            "openDate": (timezone.now() - datetime.timedelta(minutes=1)).isoformat(),
+            "deadline": (timezone.now() + datetime.timedelta(days=1)).isoformat(),
+            "autoRelease": False,
+            "questions": [{"type": "mc", "text": "Question?", "options": ["A", "B"], "correct": 0}],
+        }
+        self.client.force_login(self.teacher)
+        created = self.client.post(
+            reverse("api_assessments"), data=json.dumps(payload), content_type="application/json"
+        )
+        self.assertEqual(created.status_code, 200, created.content.decode())
+        assessment = Assessment.objects.get(pk=created.json()["assessment_id"])
+        assignment = AssessmentAssignment.objects.get(assessment=assessment, virtual_classroom=self.vc)
+        self.assertFalse(assessment.auto_release)
+
+        self.client.force_login(self.student)
+        held = self.client.get(
+            reverse("assessments:assessment_submit", args=[assessment.pk]),
+            {"assignment_id": assignment.pk, "format": "json"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(held.status_code, 403)
+
+        payload.update({"assessment_id": assessment.pk, "autoRelease": True})
+        self.client.force_login(self.teacher)
+        released = self.client.post(
+            reverse("api_assessments"), data=json.dumps(payload), content_type="application/json"
+        )
+        self.assertEqual(released.status_code, 200, released.content.decode())
+        assessment.refresh_from_db()
+        self.assertTrue(assessment.auto_release)
+
+        self.client.force_login(self.student)
+        opened = self.client.get(
+            reverse("assessments:assessment_submit", args=[assessment.pk]),
+            {"assignment_id": assignment.pk, "format": "json"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(opened.status_code, 200, opened.content.decode())
+
     def _open(self):
         self.client.force_login(self.student)
         return self.client.get(
@@ -313,6 +386,47 @@ class AssessmentAttemptAutosaveTests(TestCase):
         question = opened.json()["parts"][0]["questions"][0]
         self.assertEqual(question["image"], image)
         self.assertEqual(question["choice_images"], [image, image])
+        html_opened = self.client.get(
+            reverse("assessments:assessment_submit", args=[assessment.pk]),
+            {"assignment_id": assignment.pk},
+        )
+        self.assertContains(html_opened, '<img src="{}"'.format(image))
+
+    def test_builder_audio_and_video_are_saved_and_rendered_for_students(self):
+        audio = "data:audio/wav;base64," + base64.b64encode(b"tiny audio sample").decode("ascii")
+        video = "data:video/mp4;base64," + base64.b64encode(b"tiny video sample").decode("ascii")
+        payload = {
+            "virtual_classroom_id": self.vc.pk,
+            "title": "Media Quiz",
+            "type": "Quiz",
+            "openDate": (timezone.now() - datetime.timedelta(minutes=1)).isoformat(),
+            "deadline": (timezone.now() + datetime.timedelta(days=1)).isoformat(),
+            "questions": [
+                {"type": "mc", "text": "Listen to the clip.", "media": {"kind": "audio", "name": "prompt.wav", "data": audio}, "options": ["A", "B"], "correct": 0},
+                {"type": "mc", "text": "Watch the clip.", "media": {"kind": "video", "name": "prompt.mp4", "data": video}, "options": ["A", "B"], "correct": 1},
+            ],
+        }
+        self.client.force_login(self.teacher)
+        saved = self.client.post(
+            reverse("api_assessments"), data=json.dumps(payload), content_type="application/json"
+        )
+        self.assertEqual(saved.status_code, 200, saved.content.decode())
+        assessment = Assessment.objects.get(pk=saved.json()["assessment_id"])
+        assignment = AssessmentAssignment.objects.get(assessment=assessment, virtual_classroom=self.vc)
+        items = assessment.parts.get().items
+        self.assertEqual(items["item_1"]["media"], {"kind": "audio", "name": "prompt.wav", "data": audio})
+        self.assertEqual(items["item_2"]["media"], {"kind": "video", "name": "prompt.mp4", "data": video})
+
+        self.client.force_login(self.student)
+        opened = self.client.get(
+            reverse("assessments:assessment_submit", args=[assessment.pk]),
+            {"assignment_id": assignment.pk},
+        )
+        self.assertEqual(opened.status_code, 200, opened.content.decode())
+        self.assertContains(opened, '<audio controls')
+        self.assertContains(opened, '<video controls')
+        self.assertContains(opened, '<source src="{}"'.format(audio))
+        self.assertContains(opened, '<source src="{}"'.format(video))
 
     def test_student_assessment_payload_includes_questions_from_every_part(self):
         second_part = AssessmentPart.objects.create(
@@ -440,6 +554,9 @@ class AssessmentAttemptAutosaveTests(TestCase):
         )
         opened = self._open()
         self.assertEqual(opened.status_code, 200)
+        self.assertContains(opened, 'name="submission_file"')
+        self.assertContains(opened, 'accept=".pdf"')
+        self.assertContains(opened, 'name="submission_link"')
         attempt = AssessmentAttempt.objects.get(assignment=self.assignment, student=self.profile)
         response = self.client.post(
             reverse("assessments:assessment_submit", args=[self.assessment.pk]),
@@ -456,6 +573,152 @@ class AssessmentAttemptAutosaveTests(TestCase):
         submission = Submission.objects.get(assessment_assignment=self.assignment, student=self.profile)
         self.assertEqual(submission.submission_link, "https://example.edu/work/123")
         self.assertTrue(submission.attached_file.name.endswith("work.pdf"))
+
+    @override_settings(STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })
+    def test_all_subjective_part_types_allow_configured_file_and_link_submissions(self):
+        self.client.force_login(self.student)
+        for offset, part_type in enumerate((
+            AssessmentPart.TYPE_ESSAY,
+            AssessmentPart.TYPE_POSITION_PAPER,
+            AssessmentPart.TYPE_CASE_STUDY,
+            AssessmentPart.TYPE_NARRATIVE_REPORT,
+        ), start=1):
+            with self.subTest(part_type=part_type):
+                assessment = Assessment.objects.create(
+                    subject=self.subject,
+                    academic_year=self.year,
+                    created_by=self.teacher,
+                    title="Written Work {}".format(offset),
+                    assessment_method=Assessment.METHOD_ASSIGNMENT,
+                    assessment_type=Assessment.TYPE_PRODUCT_PERFORMANCE,
+                    status=Assessment.STATUS_ACTIVE,
+                    available_at=timezone.now() - datetime.timedelta(minutes=1),
+                    submission_deadline=timezone.now() + datetime.timedelta(days=1),
+                    allow_submission_attachments=True,
+                    accepted_file_format=".pdf",
+                    allow_submission_links=True,
+                )
+                assignment = AssessmentAssignment.objects.create(
+                    assessment=assessment,
+                    virtual_classroom=self.vc,
+                    assigned_by=self.teacher,
+                )
+                part = AssessmentPart.objects.create(
+                    assessment=assessment,
+                    question_type=part_type,
+                    order=1,
+                    items={"item_1": {"question": "Submit your written work.", "point": 5}},
+                )
+                opened = self.client.get(
+                    reverse("assessments:assessment_submit", args=[assessment.pk]),
+                    {"assignment_id": assignment.pk},
+                )
+                self.assertEqual(opened.status_code, 200, opened.content.decode())
+                self.assertContains(opened, 'name="submission_file"')
+                self.assertContains(opened, 'name="submission_link"')
+                attempt = AssessmentAttempt.objects.get(assignment=assignment, student=self.profile)
+                submitted = self.client.post(
+                    reverse("assessments:assessment_submit", args=[assessment.pk]),
+                    {
+                        "assignment_id": assignment.pk,
+                        "attempt_id": attempt.pk,
+                        "part_{}__item_1".format(part.pk): "My written response.",
+                        "submission_link": "https://example.edu/work/{}".format(offset),
+                        "submission_file": SimpleUploadedFile(
+                            "work-{}.pdf".format(offset), b"written work", content_type="application/pdf"
+                        ),
+                    },
+                )
+                self.assertEqual(submitted.status_code, 302)
+                saved = Submission.objects.get(assessment_assignment=assignment, student=self.profile)
+                self.assertTrue(saved.attached_file.name.endswith("work-{}.pdf".format(offset)))
+                self.assertEqual(saved.submission_link, "https://example.edu/work/{}".format(offset))
+
+    def test_matching_type_renders_pairs_and_grades_student_connections(self):
+        matching = AssessmentPart.objects.create(
+            assessment=self.assessment,
+            question_type=AssessmentPart.TYPE_MATCHING,
+            order=2,
+            items={"item_1": {
+                "question": "Match each letter to its partner.",
+                "premises": ["M", "A", "T"],
+                "targets": ["N", "A", "M"],
+                "correct_matches": {"M": "N", "A": "A", "T": "M"},
+                "point": 3,
+            }},
+        )
+        opened = self._open()
+        self.assertEqual(opened.status_code, 200)
+        self.assertContains(opened, 'data-premise="M"')
+        self.assertContains(opened, 'data-match-question="Match each letter to its partner."')
+        self.assertContains(opened, "matching-question-board")
+        attempt = AssessmentAttempt.objects.get(assignment=self.assignment, student=self.profile)
+        response = self.client.post(
+            reverse("assessments:assessment_submit", args=[self.assessment.pk]),
+            {
+                "assignment_id": self.assignment.pk,
+                "attempt_id": attempt.pk,
+                "part_{}__item_1".format(self.part.pk): "A",
+                "part_{}__item_1_match_0".format(matching.pk): "N",
+                "part_{}__item_1_match_1".format(matching.pk): "A",
+                "part_{}__item_1_match_2".format(matching.pk): "M",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        submission = Submission.objects.get(assessment_assignment=self.assignment, student=self.profile)
+        matching_response = SubmissionResponse.objects.get(submission=submission, part=matching)
+        self.assertEqual(matching_response.response_data["item_1"], {"M": "N", "A": "A", "T": "M"})
+        self.assertEqual(matching_response.score, Decimal("3"))
+        self.assertEqual(submission.total_score, Decimal("4"))
+
+    def test_disabled_submission_options_and_unaccepted_extensions_are_rejected(self):
+        essay = AssessmentPart.objects.create(
+            assessment=self.assessment,
+            question_type=AssessmentPart.TYPE_ESSAY,
+            order=2,
+            items={"item_1": {"question": "Explain your method.", "point": 5}},
+        )
+        opened = self._open()
+        self.assertEqual(opened.status_code, 200)
+        self.assertNotContains(opened, 'name="submission_file"')
+        self.assertNotContains(opened, 'name="submission_link"')
+        attempt = AssessmentAttempt.objects.get(assignment=self.assignment, student=self.profile)
+        url = reverse("assessments:assessment_submit", args=[self.assessment.pk])
+        answers = {
+            "attempt_id": attempt.pk,
+            "part_{}__item_1".format(self.part.pk): "A",
+            "part_{}__item_1".format(essay.pk): "My work",
+        }
+
+        file_denied = self.client.post(
+            url + "?assignment_id={}".format(self.assignment.pk),
+            {**answers, "submission_file": SimpleUploadedFile("work.pdf", b"work")},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(file_denied.status_code, 400)
+        self.assertIn("does not accept file attachments", file_denied.json()["message"])
+
+        link_denied = self.client.post(
+            url + "?assignment_id={}".format(self.assignment.pk),
+            {**answers, "submission_link": "https://example.edu/work"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(link_denied.status_code, 400)
+        self.assertIn("does not accept links", link_denied.json()["message"])
+
+        self.assessment.allow_submission_attachments = True
+        self.assessment.accepted_file_format = ".pdf"
+        self.assessment.save(update_fields=["allow_submission_attachments", "accepted_file_format"])
+        wrong_extension = self.client.post(
+            url + "?assignment_id={}".format(self.assignment.pk),
+            {**answers, "submission_file": SimpleUploadedFile("work.txt", b"work")},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(wrong_extension.status_code, 400)
+        self.assertIn("accepted format", wrong_extension.json()["message"])
 
     def test_expired_timer_submits_saved_partial_answers(self):
         opened = self._open()

@@ -81,7 +81,7 @@ class Section(models.Model):
         (STATUS_ARCHIVED, "Archived"),
     ]
 
-    GRADE_LEVEL_CHOICES = [(i, f"Grade {i}") for i in range(1, 13)]
+    GRADE_LEVEL_CHOICES = [(0, "Kindergarten")] + [(i, f"Grade {i}") for i in range(1, 13)]
 
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name="sections")
     name = models.CharField(max_length=30, help_text="e.g. Rose, STEM-A, Newton")
@@ -110,7 +110,7 @@ class Section(models.Model):
         ]
 
     def __str__(self):
-        return f"Grade {self.grade_level} - {self.name} ({self.academic_year.label})"
+        return f"{self.get_grade_level_display()} - {self.name} ({self.academic_year.label})"
 
 
 class StudentEnrollment(models.Model):
@@ -170,7 +170,7 @@ class Subject(models.Model):
         (TYPE_ELECTIVE, "Elective"),
     ]
 
-    GRADE_LEVEL_CHOICES = [(i, f"Grade {i}") for i in range(1, 13)]
+    GRADE_LEVEL_CHOICES = [(0, "Kindergarten")] + [(i, f"Grade {i}") for i in range(1, 13)]
 
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, related_name="subjects")
     name = models.CharField(max_length=100, help_text="e.g. Disciplines and Ideas in the Social Sciences")
@@ -194,4 +194,4 @@ class Subject(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.name} (Grade {self.grade_level}, {self.academic_year.label})"
+        return f"{self.name} ({self.get_grade_level_display()}, {self.academic_year.label})"

@@ -1,7 +1,9 @@
 import csv
 import io
+import re
 import secrets
 import string
+from datetime import date, datetime
 
 from django import forms
 
@@ -53,7 +55,7 @@ class EmployeeAccountForm(forms.ModelForm):
         model = EmployeeProfile
         # sex/birthdate feed the Staff Demographics panel; they were left off
         # this form, so no employee record ever carried one.
-        fields = ["employee_number", "first_name", "last_name",
+        fields = ["first_name", "last_name",
                   "middle_initial", "suffix", "sex", "birthdate", "contact_number"]
         widgets = {
             "birthdate": forms.DateInput(attrs={"type": "date"}),
@@ -73,7 +75,7 @@ class EmployeeAccountUpdateForm(forms.ModelForm):
 
     class Meta:
         model = EmployeeProfile
-        fields = ["employee_number", "first_name", "last_name",
+        fields = ["first_name", "last_name",
                   "middle_initial", "suffix", "sex", "birthdate", "contact_number"]
         widgets = {
             "birthdate": forms.DateInput(attrs={"type": "date"}),
@@ -166,7 +168,10 @@ class StudentRecordsImportForm(forms.Form):
         label="Academic Year",
     )
     section = forms.ModelChoiceField(queryset=Section.objects.none(), label="Section")
-    csv_file = forms.FileField(label="CSV File")
+    csv_file = forms.FileField(
+        label="Excel or CSV File",
+        help_text="Upload a .xlsx or .csv file using the template format.",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -193,9 +198,70 @@ class VCStudentsImportForm(forms.Form):
 def parse_csv_rows(uploaded):
     """Return a list of dict rows from an uploaded CSV, or None on error."""
     try:
+        name = str(getattr(uploaded, "name", "") or "").lower()
+        if name and not name.endswith(".csv"):
+            return None
+        if getattr(uploaded, "size", 0) and uploaded.size > 10 * 1024 * 1024:
+            return None
         text_stream = io.TextIOWrapper(uploaded.file, encoding="utf-8-sig")
         reader = csv.DictReader(text_stream)
-        rows = [row for row in reader if any((v or "").strip() for v in row.values())]
+        rows = []
+        for row in reader:
+            normalised = {}
+            for key, value in (row or {}).items():
+                if key is None:
+                    continue
+                normal_key = re.sub(r"[^a-z0-9]+", "_", str(key).strip().lower()).strip("_")
+                normalised[normal_key] = "" if value is None else str(value).strip()
+            if any(normalised.values()):
+                rows.append(normalised)
+        return rows if rows else None
+    except Exception:
+        return None
+
+
+def parse_student_import_rows(uploaded):
+    """Parse student import rows from a CSV or XLSX upload."""
+    try:
+        name = str(getattr(uploaded, "name", "") or "").lower()
+        if getattr(uploaded, "size", 0) and uploaded.size > 10 * 1024 * 1024:
+            return None
+        if name.endswith(".csv"):
+            text_stream = io.TextIOWrapper(uploaded.file, encoding="utf-8-sig")
+            reader = csv.DictReader(text_stream)
+            source_rows = list(reader)
+            headers = reader.fieldnames or []
+        elif name.endswith(".xlsx"):
+            import openpyxl
+
+            uploaded.file.seek(0)
+            workbook = openpyxl.load_workbook(io.BytesIO(uploaded.file.read()), read_only=True, data_only=True)
+            worksheet = workbook.active
+            values = list(worksheet.iter_rows(values_only=True))
+            if not values:
+                return None
+            headers = ["" if value is None else str(value).strip() for value in values[0]]
+            source_rows = [
+                dict(zip(headers, row))
+                for row in values[1:]
+            ]
+            workbook.close()
+        else:
+            return None
+
+        rows = []
+        for source_row in source_rows:
+            normalised = {}
+            for key, value in (source_row or {}).items():
+                if key is None:
+                    continue
+                normal_key = re.sub(r"[^a-z0-9]+", "_", str(key).strip().lower()).strip("_")
+                if isinstance(value, (datetime, date)):
+                    normalised[normal_key] = value.strftime("%Y-%m-%d")
+                else:
+                    normalised[normal_key] = "" if value is None else str(value).strip()
+            if any(normalised.values()):
+                rows.append(normalised)
         return rows if rows else None
     except Exception:
         return None

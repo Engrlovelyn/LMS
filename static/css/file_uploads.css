@@ -1,0 +1,29 @@
+.file-drop-target {
+  transition: outline-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.file-drop-target.file-drop-active {
+  outline: 2px dashed #f59e0b !important;
+  outline-offset: 3px;
+  background-color: rgba(245, 158, 11, .08) !important;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, .12);
+}
+
+.file-drop-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted, #718096);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.file-drop-hint.has-files {
+  color: var(--success, #16845d);
+}
+
+label.file-drop-target .file-drop-hint {
+  flex-basis: 100%;
+  width: 100%;
+}

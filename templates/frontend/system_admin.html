@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – System Administrator Dashboard</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}">
@@ -16,7 +17,7 @@
      a bare "TASS.page = 'system_admin'" throws ReferenceError (TASS undefined),
      which aborts the rest of that block and blanks the view. -->
 <script src="{% static 'js/empty_state.js' %}"></script>
-<script src="{% static 'js/demographics.js' %}"></script>
+<script src="{% static 'js/demographics.js' %}?v=2"></script>
 <script src="{% static 'js/document_preview.bundle.js' %}"></script>
 <style>
 :root {
@@ -83,10 +84,10 @@ header { position:fixed; top:0; left:0; right:0; z-index:200; height:var(--heade
 /* SIDEBAR */
 .sidebar { position:fixed; top:var(--header-h); left:0; bottom:0; width:var(--sidebar-collapsed); background:var(--sidebar-bg); z-index:150; display:flex; flex-direction:column; overflow:hidden; transition:width var(--transition),box-shadow var(--transition),background var(--transition); border-right:1px solid rgba(255,255,255,0.06); }
 .sidebar:hover, body.sidebar-expanded .sidebar { width:var(--sidebar-w); box-shadow:4px 0 32px rgba(17,17,17,0.4); }
-.sidebar-inner { flex:1; padding:12px 8px; display:flex; flex-direction:column; gap:2px; overflow-y:auto; overflow-x:hidden; }
+.sidebar-inner { flex:1; padding:8px 8px; display:flex; flex-direction:column; gap:1px; overflow-y:auto; overflow-x:hidden; }
 .sidebar-section-label { font-size:9.5px; font-weight:700; letter-spacing:1.2px; color:rgba(255,255,255,0.3); text-transform:uppercase; padding:10px 10px 5px; white-space:nowrap; opacity:0; transition:opacity 0.15s; }
 .sidebar:hover .sidebar-section-label, body.sidebar-expanded .sidebar .sidebar-section-label { opacity:1; transition-delay:0.07s; }
-.nav-item { display:flex; align-items:center; gap:0; padding:10px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; }
+.nav-item { display:flex; align-items:center; gap:0; padding:6px 0; border-radius:10px; cursor:pointer; color:var(--sidebar-text); font-size:13px; font-weight:500; transition:all .18s; border:none; background:none; text-align:left; width:100%; white-space:nowrap; overflow:hidden; position:relative; }
 .nav-item-icon { width:var(--sidebar-collapsed); min-width:var(--sidebar-collapsed); display:flex; align-items:center; justify-content:center; font-size:15.5px; flex-shrink:0; transition:color .18s; }
 .nav-item-label { opacity:0; transition:opacity 0.15s; padding-right:12px; }
 .sidebar:hover .nav-item-label, body.sidebar-expanded .sidebar .nav-item-label { opacity:1; transition-delay:0.07s; }
@@ -757,6 +758,10 @@ html,body{ width:100%; overflow-x:hidden; }
 .nav-item:hover i, .nav-item:hover .nav-item-icon{ color:#fff !important; }
 .nav-item.active i, .nav-item.active .nav-item-icon{ color:#fbbf24 !important; }
 .sidebar-label, .sidebar-section{ display:none !important; }
+.sidebar:hover .sidebar-label, body.sidebar-expanded .sidebar .sidebar-label,
+.sidebar.mobile-open .sidebar-label{ display:block !important; padding:12px 12px 5px; margin-top:5px; border-top:1px solid rgba(255,255,255,.08); color:rgba(255,255,255,.48); font-size:9px; font-weight:800; letter-spacing:1.1px; line-height:1.2; white-space:nowrap; }
+.sidebar:hover .sidebar-label:first-of-type, body.sidebar-expanded .sidebar .sidebar-label:first-of-type,
+.sidebar.mobile-open .sidebar-label:first-of-type{ border-top:0; margin-top:0; }
 
 /* ---- shared alias tokens ---- */
 :root {
@@ -777,6 +782,7 @@ html,body{ width:100%; overflow-x:hidden; }
 }
 </style>
 
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=6">
 </head>
 <body>
 {{ dashboard_json|json_script:"system-admin-backend-data" }}
@@ -812,6 +818,7 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label }}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="openProfile();closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     <button class="profile-menu-item" onclick="window.location.href='/accounts/sessions/'"><i class="fa-solid fa-laptop" style="width:16px"></i> Device Logs</button>
     <button class="profile-menu-item" onclick="showView('settings');closeAllPanels()"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</button>
@@ -823,39 +830,46 @@ html,body{ width:100%; overflow-x:hidden; }
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-inner">
     
-    <div class="sidebar-label">Main</div>
+    <div class="sidebar-label">Overview</div>
     <button class="nav-item active" onclick="showView('dashboard')"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></button>
     <button class="nav-item" onclick="openProfile();closeAllPanels()"><div class="nav-item-icon"><i class="fa-solid fa-user"></i></div><span class="nav-item-label">Profile</span></button>
     
-    <div class="sidebar-label">Academic Directory</div>
-    <button class="nav-item" onclick="showView('schoolyear')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-day"></i></div><span class="nav-item-label">School Year</span></button>
-    <button class="nav-item" onclick="showView('sections')"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Sections</span></button>
+    <div class="sidebar-label">People &amp; Classes</div>
+    <a class="nav-item" href="{% url 'accounts:student_record_list' %}"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Student Records</span></a>
+    {% if perms.accounts.bulk_import_student_records or user.is_superuser %}
+    <a class="nav-item" href="{% url 'accounts:student_records_import' %}"><div class="nav-item-icon"><i class="fa-solid fa-file-excel"></i></div><span class="nav-item-label">Bulk Import Student Records</span></a>
+    {% endif %}
+    <a class="nav-item" href="{% url 'dashboards:registrar_route' route='enrollment' %}"><div class="nav-item-icon"><i class="fa-solid fa-file-pen"></i></div><span class="nav-item-label">Enrollment</span></a>
+    <a class="nav-item" href="{% url 'dashboards:registrar_route' route='promotion' %}"><div class="nav-item-icon"><i class="fa-solid fa-arrow-up-right-dots"></i></div><span class="nav-item-label">Promotion / Carry Over</span></a>
+    <button class="nav-item" onclick="showView('studentdemographics')"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Student Demographics</span></button>
+    <button class="nav-item" onclick="showView('demographics')"><div class="nav-item-icon"><i class="fa-solid fa-people-roof"></i></div><span class="nav-item-label">Staff Demographics</span></button>
+
+    <button class="nav-item" onclick="showView('accounts')"><div class="nav-item-icon"><i class="fa-solid fa-users"></i></div><span class="nav-item-label">User Accounts</span></button>
+    <button class="nav-item" onclick="showView('roles')"><div class="nav-item-icon"><i class="fa-solid fa-user-shield"></i></div><span class="nav-item-label">Roles &amp; Permissions</span></button>
+
+    <div class="sidebar-label">Academic Setup</div>
+    <button class="nav-item" onclick="showView('sections')"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Sectioning</span></button>
+    <button class="nav-item" onclick="showView('schoolyear')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-day"></i></div><span class="nav-item-label">Academic Years</span></button>
     <button class="nav-item" onclick="showView('subjects')"><div class="nav-item-icon"><i class="fa-solid fa-book"></i></div><span class="nav-item-label">Subjects</span></button>
+    <a class="nav-item" href="{% url 'dashboards:registrar_route' route='coverage' %}"><div class="nav-item-icon"><i class="fa-solid fa-check-double"></i></div><span class="nav-item-label">Subject Coverage</span></a>
+
+    <div class="sidebar-label">Classes &amp; Learning</div>
     <button class="nav-item" onclick="showView('classrooms')"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard-user"></i></div><span class="nav-item-label">Virtual Classrooms</span></button>
-    
-    <div class="sidebar-label">School Operations</div>
-    <button class="nav-item" onclick="showView('students')"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Students</span></button>
     <button class="nav-item" onclick="showView('resourcelibrary')"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Resource Repository</span></button>
     <button class="nav-item" onclick="showView('assessmentrepo')"><div class="nav-item-icon"><i class="fa-solid fa-file-pen"></i></div><span class="nav-item-label">Assessment Repository</span></button>
     <button class="nav-item" onclick="showView('announcements')"><div class="nav-item-icon"><i class="fa-solid fa-bullhorn"></i></div><span class="nav-item-label">Announcements</span></button>
-    <button class="nav-item" onclick="showView('attendance')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-check"></i></div><span class="nav-item-label">Attendance</span></button>
-    
-    <div class="sidebar-label">User Management</div>
-    <button class="nav-item" onclick="showView('accounts')"><div class="nav-item-icon"><i class="fa-solid fa-users"></i></div><span class="nav-item-label">User Accounts</span></button>
-    <button class="nav-item" onclick="showView('roles')"><div class="nav-item-icon"><i class="fa-solid fa-user-shield"></i></div><span class="nav-item-label">Roles & Permissions</span></button>
-    <button class="nav-item" onclick="showView('demographics')"><div class="nav-item-icon"><i class="fa-solid fa-people-roof"></i></div><span class="nav-item-label">Staff Demographics</span></button>
-    <button class="nav-item" onclick="showView('studentdemographics')"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Student Demographics</span></button>
-    
+
     <div class="sidebar-label">Reports</div>
+    <button class="nav-item" onclick="showView('attendance')"><div class="nav-item-icon"><i class="fa-solid fa-calendar-check"></i></div><span class="nav-item-label">Attendance Overview</span></button>
+    <a class="nav-item" href="{% url 'dashboards:registrar_route' route='reports' %}"><div class="nav-item-icon"><i class="fa-solid fa-chart-bar"></i></div><span class="nav-item-label">Reports</span></a>
     <button class="nav-item" onclick="showView('sftemplates')"><div class="nav-item-icon"><i class="fa-solid fa-file-signature"></i></div><span class="nav-item-label">SF Report Templates</span></button>
-    
-    <div class="sidebar-label">Security</div>
+
+    <div class="sidebar-label">Settings</div>
+    <button class="nav-item" onclick="showView('settings')"><div class="nav-item-icon"><i class="fa-solid fa-gear"></i></div><span class="nav-item-label">Settings</span></button>
     <button class="nav-item" onclick="showView('security')"><div class="nav-item-icon"><i class="fa-solid fa-shield-halved"></i></div><span class="nav-item-label">Security Center</span></button>
     <button class="nav-item" onclick="showView('activitylog')"><div class="nav-item-icon"><i class="fa-solid fa-clock-rotate-left"></i></div><span class="nav-item-label">Activity Log</span></button>
     <button class="nav-item" onclick="showView('sessions')"><div class="nav-item-icon"><i class="fa-solid fa-laptop"></i></div><span class="nav-item-label">Active Sessions</span></button>
-    
-    <div class="sidebar-label">System</div>
-    <button class="nav-item" onclick="showView('settings')"><div class="nav-item-icon"><i class="fa-solid fa-gear"></i></div><span class="nav-item-label">System Settings</span></button>
+    <a class="nav-item{% if feedback_page %} active{% endif %}" href="{% url 'feedback:admin_list' %}"><div class="nav-item-icon"><i class="fa-solid fa-comment-dots"></i></div><span class="nav-item-label">Feedback Inbox</span></a>
     <button class="nav-item" onclick="showView('systemhealth')"><div class="nav-item-icon"><i class="fa-solid fa-heart-pulse"></i></div><span class="nav-item-label">System Health</span></button>
     <button class="nav-item" onclick="showView('backup')"><div class="nav-item-icon"><i class="fa-solid fa-database"></i></div><span class="nav-item-label">Backup & Recovery</span></button>
     <div class="sidebar-spacer"></div>
@@ -865,11 +879,11 @@ html,body{ width:100%; overflow-x:hidden; }
   <main class="main">
 
     <!-- ══════════ DASHBOARD ══════════ -->
-    <div class="view active" id="view-dashboard">
+    <div class="view{% if not feedback_page %} active{% endif %}" id="view-dashboard">
       <div class="welcome-banner">
         <div class="welcome-text">
           <h2>Welcome back</h2>
-          <p>System status and performance metrics will appear here once connected to the backend.</p>
+          <p>Live account, alert, and database uptime information.</p>
         </div>
         <div class="welcome-stats">
           <div class="welcome-stat"><div class="val">—</div><div class="lbl">Total Users</div></div>
@@ -962,6 +976,9 @@ html,body{ width:100%; overflow-x:hidden; }
         <div><div class="page-title">User Accounts</div><div class="page-sub">Manage all system users</div></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button class="btn btn-ict" onclick="openAddUserModal()"><i class="fa-solid fa-user-plus"></i> Add User</button>
+          {% if perms.accounts.bulk_import_student_records or user.is_superuser %}
+          <a class="btn btn-outline" href="{% url 'accounts:student_records_import' %}"><i class="fa-solid fa-file-excel"></i> Bulk Import Student Records</a>
+          {% endif %}
           <button class="btn btn-outline" onclick="tassEXAccounts()"><i class="fa-solid fa-download"></i> Export</button>
         </div>
       </div>
@@ -988,11 +1005,8 @@ html,body{ width:100%; overflow-x:hidden; }
              so an administrator looking for the Principal or Quality Assurance
              had no card to click and could only find them by typing a name into
              the search box. Every role in Role.Code now has a card. -->
-        <div class="stat-card" id="acctCardPrincipal" role="button" tabindex="0" onclick="drillAccounts('principal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();drillAccounts('principal');}" title="Show High School Principals">
-          <div class="stat-icon purple"><i class="fa-solid fa-user-tie"></i></div><div class="stat-val" id="acctCountPrincipal">—</div><div class="stat-label">High School Principals</div>
-        </div>
-        <div class="stat-card" id="acctCardElementaryPrincipal" role="button" tabindex="0" onclick="drillAccounts('elementary_principal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();drillAccounts('elementary_principal');}" title="Show Elementary Principals">
-          <div class="stat-icon orange"><i class="fa-solid fa-user-tie"></i></div><div class="stat-val" id="acctCountElementaryPrincipal">—</div><div class="stat-label">Elementary Principals</div>
+        <div class="stat-card" id="acctCardPrincipal" role="button" tabindex="0" onclick="drillAccounts('principal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();drillAccounts('principal');}" title="Show Principals">
+          <div class="stat-icon purple"><i class="fa-solid fa-user-tie"></i></div><div class="stat-val" id="acctCountPrincipal">—</div><div class="stat-label">Principals</div>
         </div>
         <div class="stat-card" id="acctCardAssistantPrincipal" role="button" tabindex="0" onclick="drillAccounts('assistant_principal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();drillAccounts('assistant_principal');}" title="Show Assistant Principals">
           <div class="stat-icon blue"><i class="fa-solid fa-user-gear"></i></div><div class="stat-val" id="acctCountAssistantPrincipal">—</div><div class="stat-label">Assistant Principals</div>
@@ -1023,7 +1037,7 @@ html,body{ width:100%; overflow-x:hidden; }
           <option>System Administrator</option>
           <option>Quality Assurance</option>
           <option>Registrar</option>
-          <option>High School Principal</option>
+          <option>Principal</option>
           <option>Elementary Principal</option>
           <option>Assistant Principal</option>
           <option>Teacher</option>
@@ -1351,12 +1365,12 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="card">
         <div class="card-header">
           <div class="card-title"><i class="fa-solid fa-users-viewfinder" style="color:var(--blue)"></i> Staff List</div>
-          <input class="form-control" id="dmSearch" placeholder="Search name, employee no..." style="width:220px;" oninput="TASS.demo.render({prefix:'dm', rows: window.__saStaffDemo || []})">
+          <input class="form-control" id="dmSearch" placeholder="Search name or role..." style="width:220px;" oninput="TASS.demo.render({prefix:'dm', rows: window.__saStaffDemo || [], showCode:false})">
         </div>
         <div class="card-body" style="padding:8px 16px 12px;overflow-x:auto;">
           <table class="student-table">
-            <thead><tr><th>Name</th><th>Employee No.</th><th style="text-align:center;">Age</th><th>Role</th><th style="text-align:center;">Gender</th></tr></thead>
-            <tbody id="dmTable"><tr class="tass-empty-row"><td colspan="5" style="text-align:center;padding:24px 12px;color:var(--text-muted);">No data yet.</td></tr></tbody>
+            <thead><tr><th>Name</th><th style="text-align:center;">Age</th><th>Role</th><th style="text-align:center;">Gender</th></tr></thead>
+            <tbody id="dmTable"><tr class="tass-empty-row"><td colspan="4" style="text-align:center;padding:24px 12px;color:var(--text-muted);">No data yet.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -1553,6 +1567,7 @@ html,body{ width:100%; overflow-x:hidden; }
           <label class="form-label" style="margin:0;white-space:nowrap;">School Year</label>
           <select id="classroomsYear" class="form-select" style="width:150px;" onchange="renderClassrooms()"></select>
           <input id="classroomsSearch" class="form-control" type="search" placeholder="Search classrooms..." style="width:220px;" oninput="renderClassrooms()">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gray-600);white-space:nowrap;"><input id="classroomsShowArchived" type="checkbox" onchange="renderClassrooms()"> Include archived</label>
           <button class="btn btn-ict" onclick="openCreateVCModal()" title="Create a Virtual Classroom for a subject and section"><i class="fa-solid fa-plus"></i> Create Virtual Classroom</button>
         </div>
       </div>
@@ -1577,7 +1592,13 @@ html,body{ width:100%; overflow-x:hidden; }
           <div class="page-sub" id="vcViewerMeta"></div>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <button class="btn btn-outline" onclick="openEnrollStudents(window.__saClassroom&&window.__saClassroom.virtualClassroom?window.__saClassroom.virtualClassroom.id:'')" title="Manage the learners inside this classroom"><i class="fa-solid fa-user-plus"></i> Manage Students</button>
+          {% if perms.virtual_classrooms.update_virtual_classroom %}
+          <a class="btn btn-outline" id="vcViewerEditTeacher" data-url="{% url 'classrooms:classroom_update' 1 %}" href="#" style="display:none;" title="Change the assigned teacher"><i class="fa-solid fa-user-pen"></i> Change Teacher</a>
+          {% endif %}
+          {% if perms.virtual_classrooms.archive_virtual_classroom %}
+          <button class="btn btn-danger" id="vcViewerArchive" data-url="{% url 'classrooms:classroom_archive' 1 %}" onclick="archiveCurrentClassroom()" style="display:none;" title="Archive this classroom"><i class="fa-solid fa-box-archive"></i> Archive</button>
+          {% endif %}
+          <button class="btn btn-outline" id="vcViewerEnroll" onclick="openEnrollStudents(window.__saClassroom&&window.__saClassroom.virtualClassroom?window.__saClassroom.virtualClassroom.id:'')" title="Manage the learners inside this classroom"><i class="fa-solid fa-user-plus"></i> Manage Students</button>
           <button class="btn btn-ict" onclick="openClassroomViewer(window.__saClassroom&&window.__saClassroom.virtualClassroom?window.__saClassroom.virtualClassroom.id:'')"><i class="fa-solid fa-rotate"></i> Refresh</button>
         </div>
       </div>
@@ -1617,7 +1638,7 @@ html,body{ width:100%; overflow-x:hidden; }
     <!-- ══════════ STUDENTS ══════════ -->
     <div class="view" id="view-students">
       <div class="page-header">
-        <div><div class="page-title">Students</div><div class="page-sub" id="studentsSub">Every learner record in the system, with their active-year section and account status</div></div>
+        <div><div class="page-title">Student Records</div><div class="page-sub" id="studentsSub">Every learner record in the system, with their active-year section and account status</div></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <label class="form-label" style="margin:0;white-space:nowrap;">School Year</label>
           <select id="studentsYear" class="form-select" style="width:150px;" onchange="renderStudents()"></select>
@@ -1643,7 +1664,7 @@ html,body{ width:100%; overflow-x:hidden; }
         <div><div class="page-title">Resource Repository</div><div class="page-sub">Every learning resource shared into the repository, across all subjects and grade levels</div></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <input id="repoSearchPage" class="form-control" type="search" placeholder="Search resources..." style="width:220px;" oninput="renderResourceLibrary()">
-          <select id="repoGradePage" class="form-control" style="width:140px;" onchange="renderResourceLibrary()"><option value="">All Grades</option><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select>
+          <select id="repoGradePage" class="form-control" style="width:140px;" onchange="renderResourceLibrary()"><option value="">All Grades</option><option value="Kinder">Kinder</option><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select>
           <button class="btn btn-outline" onclick="downloadResourceLibraryReport()"><i class="fa-solid fa-download"></i> Export CSV</button>
           <button class="btn btn-ict" onclick="loadResourceLibrary(true)"><i class="fa-solid fa-rotate"></i> Refresh</button>
         </div>
@@ -1657,7 +1678,7 @@ html,body{ width:100%; overflow-x:hidden; }
         <div><div class="page-title">Assessment Repository</div><div class="page-sub">Every assessment stored on the platform, grouped by subject</div></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <input id="assessRepoSearchPage" class="form-control" type="search" placeholder="Search assessments..." style="width:220px;" oninput="renderAssessmentLibrary()">
-          <select id="assessRepoGradePage" class="form-control" style="width:140px;" onchange="renderAssessmentLibrary()"><option value="">All Grades</option><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select>
+          <select id="assessRepoGradePage" class="form-control" style="width:140px;" onchange="renderAssessmentLibrary()"><option value="">All Grades</option><option value="Kinder">Kinder</option><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select>
           <select id="assessRepoTypePage" class="form-control" style="width:170px;" onchange="renderAssessmentLibrary()">
             <option value="">All Types</option><option>Quiz</option><option>Seatwork</option><option>Assignment</option><option>Examination</option><option>Project</option>
           </select>
@@ -1730,6 +1751,68 @@ html,body{ width:100%; overflow-x:hidden; }
       </div>
     </div>
 
+    {% if feedback_page %}
+    {% if feedback_report %}
+    <div class="view active" id="view-feedback-detail">
+      <div class="page-header">
+        <div><div class="page-title">Feedback Report #{{ feedback_report.pk }}</div><div class="page-sub">Review the report and update its status.</div></div>
+        <a class="btn btn-outline" href="{% url 'feedback:admin_list' %}"><i class="fa-solid fa-arrow-left"></i> Back to Inbox</a>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title"><i class="fa-solid fa-comment-dots" style="color:var(--ict);margin-right:8px;"></i>Report Details</div><span class="feedback-status-label feedback-status-{{ feedback_report.status }}">{{ feedback_report.get_status_display }}</span></div>
+        <div class="card-body">
+          <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+            <div class="stat-card"><div class="lbl">Submitted</div><div style="font-weight:600;">{{ feedback_report.submitted_at|date:"M j, Y, g:i a" }}</div></div>
+            <div class="stat-card"><div class="lbl">User</div><div style="font-weight:600;">{{ feedback_report.submitted_by.get_full_name|default:feedback_report.submitted_by.email|default:"Deleted user" }}</div></div>
+            <div class="stat-card"><div class="lbl">Type</div><div style="font-weight:600;">{{ feedback_report.get_category_display|default:"Uncategorized" }}</div></div>
+          </div>
+          {% if feedback_report.page_url %}<p class="page-sub" style="margin:14px 0;">Page: <a href="{{ feedback_report.page_url }}" target="_blank" rel="noopener">{{ feedback_report.page_url }}</a></p>{% endif %}
+          <h3 style="margin:20px 0 8px;">User Feedback</h3>
+          <div style="padding:16px;border:1px solid var(--card-border);border-radius:12px;background:var(--accent);white-space:pre-wrap;">{{ feedback_report.description }}</div>
+          <h3 style="margin:20px 0 8px;">Attachment</h3>
+          {% if feedback_report.screenshot %}
+          <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;"><a href="{% url 'feedback:image' feedback_report.pk %}" target="_blank" rel="noopener"><img src="{% url 'feedback:image' feedback_report.pk %}" alt="Feedback attachment" style="max-width:min(100%,640px);max-height:440px;border-radius:12px;border:1px solid var(--card-border);"></a><a class="btn btn-outline btn-sm" href="{% url 'feedback:download' feedback_report.pk %}"><i class="fa-solid fa-download"></i> Download image</a></div>
+          {% else %}<p class="page-sub">No image attached.</p>{% endif %}
+        </div>
+      </div>
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header"><div class="card-title">Update Status</div></div>
+        <div class="card-body">
+          <form method="post" action="{% url 'feedback:update_status' feedback_report.pk %}" style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;">
+            {% csrf_token %}
+            <div class="form-group" style="margin:0;"><label class="form-label" for="feedbackReportStatus">Status</label><select class="form-select" id="feedbackReportStatus" name="status" required>{% for value, label in status_form.fields.status.choices %}<option value="{{ value }}"{% if feedback_report.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <button class="btn btn-ict" type="submit"><i class="fa-solid fa-check"></i> Save Status</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="view active" id="view-feedback">
+      <div class="page-header">
+        <div><div class="page-title">Feedback Inbox</div><div class="page-sub">Review user reports and track whether each one is done.</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title"><i class="fa-solid fa-comments" style="color:var(--ict);margin-right:8px;"></i>User Feedback</div><span>{{ feedback_list_page.paginator.count }} report{{ feedback_list_page.paginator.count|pluralize }}</span></div>
+        {% if feedback_list_page.object_list %}
+        <div class="card-body" style="padding:0;overflow-x:auto;"><table class="perm-table">
+          <thead><tr><th>Date</th><th>User</th><th>Type</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{% for report in feedback_list_page.object_list %}<tr>
+            <td>{{ report.submitted_at|date:"M j, Y, g:i a" }}</td>
+            <td>{{ report.submitted_by.get_full_name|default:report.submitted_by.email|default:"Deleted user" }}</td>
+            <td>{{ report.get_category_display|default:"Uncategorized" }}</td>
+            <td><span class="feedback-status-label feedback-status-{{ report.status }}">{{ report.get_status_display }}</span></td>
+            <td><a class="btn btn-outline btn-sm" href="{% url 'feedback:detail' report.pk %}"><i class="fa-solid fa-eye"></i> View</a></td>
+          </tr>{% endfor %}</tbody>
+        </table></div>
+        {% else %}<div class="card-body"><div class="empty-state"><i class="fa-solid fa-comment-dots"></i><p>No feedback has been submitted yet.</p></div></div>{% endif %}
+      </div>
+      {% if feedback_list_page.has_other_pages %}<nav aria-label="Feedback pages" style="display:flex;justify-content:center;gap:12px;margin-top:18px;">
+        {% if feedback_list_page.has_previous %}<a class="btn btn-outline btn-sm" href="?page={{ feedback_list_page.previous_page_number }}">Previous</a>{% endif %}<span style="padding:8px 0;">Page {{ feedback_list_page.number }} of {{ feedback_list_page.paginator.num_pages }}</span>{% if feedback_list_page.has_next %}<a class="btn btn-outline btn-sm" href="?page={{ feedback_list_page.next_page_number }}">Next</a>{% endif %}
+      </nav>{% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+
   </main>
 </div>
 
@@ -1751,15 +1834,15 @@ html,body{ width:100%; overflow-x:hidden; }
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Email Address *</label><input id="addEmail" class="form-control" type="email" placeholder="name@deped.ph" required data-required data-email data-maxlength="100"></div>
-      <div class="form-group"><label class="form-label" id="addIdLabel">Employee ID Number *</label><input id="addEmployeeId" class="form-control" placeholder="e.g. EMP-2026-001" required data-required data-alnum data-minlen="3" data-maxlength="15"></div>
     </div>
+    <div class="form-group" id="addIdGroup" style="display:none;"><label class="form-label" id="addIdLabel">LRN (12 digits) *</label><input id="addEmployeeId" class="form-control" placeholder="e.g. 107632190045" data-alnum data-minlen="12" data-maxlength="12"></div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Sex</label><select id="addSex" class="form-select"><option value="">Not recorded</option><option value="M">Male</option><option value="F">Female</option></select></div>
       <div class="form-group"><label class="form-label" id="addBirthLabel">Birthdate</label><input id="addBirthdate" class="form-control" type="date"></div>
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label" id="addContactLabel">Contact Number *</label><input id="addContact" class="form-control" type="tel" inputmode="numeric" placeholder="e.g. 09171234567" required data-required data-phone></div>
-      <div class="form-group" id="addRoleGroup"><label class="form-label">Role Assignment *</label><select id="addRole" class="form-select" required data-required onchange="syncTeacherSubjectPickers()"><option value="">Select role</option><option>Registrar</option><option>Teacher</option><option>High School Principal</option><option>Elementary Principal</option><option>Assistant Principal</option><option>Quality Assurance</option></select></div>
+      <div class="form-group" id="addRoleGroup"><label class="form-label">Role Assignment *</label><select id="addRole" class="form-select" required data-required onchange="syncTeacherSubjectPickers()"><option value="">Select role</option><option>Registrar</option><option>Teacher</option><option>Principal</option><option>Assistant Principal</option><option>Quality Assurance</option></select></div>
     </div>
     <div class="form-group" id="addSubjectsGroup" style="display:none;">
       <label class="form-label">Subjects Taught</label>
@@ -1801,11 +1884,10 @@ html,body{ width:100%; overflow-x:hidden; }
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Email *</label><input class="form-control" id="editEmail" type="email" placeholder="name@deped.ph" data-required data-email data-maxlength="100"></div>
-      <div class="form-group"><label class="form-label">Employee ID Number *</label><input class="form-control" id="editEmployeeId" placeholder="e.g. EMP-2026-001" data-required data-alnum data-minlen="3" data-maxlength="30"></div>
     </div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Contact Number *</label><input class="form-control" id="editContact" type="tel" inputmode="numeric" placeholder="e.g. 09171234567" data-required data-phone></div>
-      <div class="form-group"><label class="form-label">Role Assignment *</label><select id="editRole" class="form-select" onchange="syncTeacherSubjectPickers()"><option>Registrar</option><option>Teacher</option><option>High School Principal</option><option>Elementary Principal</option><option>Assistant Principal</option><option>Academic Coordinator</option><option>Quality Assurance</option><option>System Administrator</option></select></div>
+      <div class="form-group"><label class="form-label">Role Assignment *</label><select id="editRole" class="form-select" onchange="syncTeacherSubjectPickers()"><option>Registrar</option><option>Teacher</option><option>Principal</option><option>Elementary Principal</option><option>Assistant Principal</option><option>Academic Coordinator</option><option>Quality Assurance</option><option>System Administrator</option></select></div>
     </div>
     <div class="form-group" id="editSubjectsGroup" style="display:none;">
       <label class="form-label">Subjects Taught</label>
@@ -1885,6 +1967,14 @@ html,body{ width:100%; overflow-x:hidden; }
       <div class="form-group"><label class="form-label">Subject</label><select class="form-select" id="vcSubject"></select></div>
       <div class="form-group"><label class="form-label">Assigned Teacher</label><select class="form-select" id="vcTeacher"><option value="">— Select teacher —</option></select></div>
     </div>
+    <div class="form-row-2">
+      <div class="form-group"><label class="form-label" for="vcScheduleDay">Class Day</label><select class="form-select" id="vcScheduleDay"><option value="">Select day</option><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option></select></div>
+      <div class="form-row-2" style="gap:10px;">
+        <div class="form-group"><label class="form-label" for="vcScheduleStart">Start Time</label><input class="form-control" id="vcScheduleStart" type="time"></div>
+        <div class="form-group"><label class="form-label" for="vcScheduleEnd">End Time</label><input class="form-control" id="vcScheduleEnd" type="time"></div>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--text-muted);margin:-4px 0 12px;"><i class="fa-solid fa-circle-info"></i> Overlapping times for the same section or teacher are blocked and reported here.</div>
     <div id="vcTypeInfo" style="background:#eff6ff;border:1px solid #fde68a;border-radius:9px;padding:12px;font-size:12.5px;color:#92400e;"></div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="closeModal('createVCModal')">Cancel</button>
@@ -2179,6 +2269,7 @@ html,body{ width:100%; overflow-x:hidden; }
 <script>
 // ── NAVIGATION ──
 function showView(id) {
+  if (id === 'students') { window.location.href = "{% url 'accounts:student_record_list' %}"; return; }
   var target = document.getElementById('view-' + id);
   // A nav entry without a matching panel used to throw on classList and leave
   // the dashboard on a stale view.
@@ -2208,7 +2299,7 @@ function showView(id) {
   if (id === 'resourcelibrary') loadResourceLibrary();
   if (id === 'attendance') renderAttendanceOverview();
   if (id === 'schoolyear') renderSchoolYears();
-  if (id === 'demographics' && window.TASS && TASS.demo) TASS.demo.render({ prefix: 'dm', rows: window.__saStaffDemo || [] });
+  if (id === 'demographics' && window.TASS && TASS.demo) TASS.demo.render({ prefix: 'dm', rows: window.__saStaffDemo || [], showCode: false });
   if (id === 'studentdemographics' && window.TASS && TASS.demo) TASS.demo.render({ prefix: 'sdm', rows: window.__saStudentDemo || [] });
   if (id !== 'activitylog' && id !== 'accounts') refreshNotifications();
 }
@@ -2411,7 +2502,7 @@ const ROLE_CODE_BY_LABEL={
 };
 const ROLE_LABEL_BY_CODE={
   system_admin:'System Administrator',registrar:'Registrar',teacher:'Teacher',
-  principal:'High School Principal',elementary_principal:'Elementary Principal',
+  principal:'Principal',elementary_principal:'Elementary Principal',
   assistant_principal:'Assistant Principal',
   student:'Student',quality_audit:'Quality Assurance'
 };
@@ -2444,8 +2535,7 @@ const ACCOUNT_DRILL_CARDS=[
   {code:'registrar',countId:'acctCountRegistrar',cardId:'acctCardRegistrar',label:'Registrars'},
   {code:'teacher',countId:'acctCountTeacher',cardId:'acctCardTeacher',label:'Teachers'},
   {code:'student',countId:'acctCountStudent',cardId:'acctCardStudent',label:'Students'},
-  {code:'principal',countId:'acctCountPrincipal',cardId:'acctCardPrincipal',label:'High School Principals'},
-  {code:'elementary_principal',countId:'acctCountElementaryPrincipal',cardId:'acctCardElementaryPrincipal',label:'Elementary Principals'},
+  {code:'principal',countId:'acctCountPrincipal',cardId:'acctCardPrincipal',label:'Principals'},
   {code:'assistant_principal',countId:'acctCountAssistantPrincipal',cardId:'acctCardAssistantPrincipal',label:'Assistant Principals'},
   {code:'quality_audit',countId:'acctCountQualityAudit',cardId:'acctCardQualityAudit',label:'Quality Assurance'}
 ];
@@ -2743,12 +2833,9 @@ function saveUserRoles(u, codes){
   saPostJson('/api/user-roles/',{user_id:(u.id!=null?u.id:u.email),email:u.email,roles:codes})
     .then(finish)
     .catch(function(err){
-      // Fall back to the roster reconcile so the edit is not lost.
-      const all=getAccounts();
-      const t=all.find(function(x){return x.email===u.email;});
-      if(t){ t.role_codes=codes.slice(); t.roles=roleLabelsOf(codes); t.role=t.roles[0]||'Unassigned'; saveAccounts(all); }
-      renderRoleManager(); renderAccounts();
-      showToast('Saved locally; the server rejected the direct write ('+((err&&err.message)||'error')+').','error');
+      // A local-only update does not grant access. Keep the server's role set
+      // authoritative so the UI cannot claim success when permissions did not change.
+      showToast('Roles were not saved: '+((err&&err.message)||'the server rejected the change')+'.','error');
     });
 }
 function openAddUserModal(){
@@ -2758,8 +2845,9 @@ function openAddUserModal(){
   syncTeacherSubjectPickers();
   openModal('addUserModal');
 }
-// One modal, two account kinds. "Employee" keeps the original fields; "Student"
-// swaps the Employee ID for an LRN, hides the role picker (a learner is always
+// One modal, two account kinds. "Student" shows its required LRN field; "Employee"
+// has no Employee ID because staff accounts do not use one.
+// The student form also hides the role picker (a learner is always
 // the Student role), makes birthdate mandatory and reveals the guardian block.
 // Required markers are toggled on/off because tassValidate() selects by
 // data-attribute, not by visibility, and would reject hidden empty fields.
@@ -2769,6 +2857,7 @@ function setAccountType(type){
   var sub=document.getElementById('addUserSub');
   var idLabel=document.getElementById('addIdLabel');
   var idInput=document.getElementById('addEmployeeId');
+  var idGroup=document.getElementById('addIdGroup');
   var roleGroup=document.getElementById('addRoleGroup');
   var roleSelect=document.getElementById('addRole');
   var birthLabel=document.getElementById('addBirthLabel');
@@ -2783,10 +2872,11 @@ function setAccountType(type){
     ? 'System Administrator only · The learner is given the Student role. Grade and section are assigned later by the registrar.'
     : 'System Administrator only · Student accounts are automatically generated during enrollment.';
 
-  if(idLabel) idLabel.textContent = student ? 'LRN (12 digits) *' : 'Employee ID Number *';
+  if(idLabel) idLabel.textContent = 'LRN (12 digits) *';
+  if(idGroup) idGroup.style.display = student ? '' : 'none';
   if(idInput){
-    if(student){ idInput.setAttribute('placeholder','e.g. 107632190045'); idInput.setAttribute('inputmode','numeric'); }
-    else { idInput.setAttribute('placeholder','e.g. EMP-2026-001'); idInput.removeAttribute('inputmode'); }
+    if(student){ idInput.setAttribute('placeholder','e.g. 107632190045'); idInput.setAttribute('inputmode','numeric'); idInput.setAttribute('required',''); idInput.setAttribute('data-required',''); }
+    else { idInput.removeAttribute('required'); idInput.removeAttribute('data-required'); idInput.removeAttribute('inputmode'); }
   }
 
   if(roleGroup) roleGroup.style.display = student ? 'none' : '';
@@ -2866,12 +2956,10 @@ function setEmployeeFieldErrors(errors){
 }
 function submitCreateEmployee(){
   if(typeof tassValidate==="function"&&!tassValidate(document.getElementById('addUserModal')))return;
-  const required=['addSurname','addFirstName','addEmail','addEmployeeId','addContact','addRole'];
+  const required=['addSurname','addFirstName','addEmail','addContact','addRole'];
   if(required.some(id=>!document.getElementById(id).value.trim())){showToast('Please complete all required employee information.','error');return;}
   const email=document.getElementById('addEmail').value.trim().toLowerCase();
   if(!/^\S+@\S+\.\S+$/.test(email)){showToast('Please enter a valid email address.','error');setEmployeeFieldErrors({email:'Enter a valid email address.'});return;}
-  const emp=document.getElementById('addEmployeeId').value.trim();
-  if(emp.length>15){showToast('Employee ID must be 15 characters or fewer.','error');setEmployeeFieldErrors({employee_number:'Must be 15 characters or fewer.'});return;}
   setEmployeeFieldErrors(null);
   const surname=document.getElementById('addSurname').value.trim();
   const first=document.getElementById('addFirstName').value.trim();
@@ -2897,7 +2985,6 @@ function submitCreateEmployee(){
     middle_initial:mi,
     suffix:suffix,
     email:email,
-    emp:emp,
     role:role,
     contact:contact,
     // Staff demographics: stored on EmployeeProfile and read back by the
@@ -2916,7 +3003,7 @@ function submitCreateEmployee(){
       showToast('Account created in the database. Activation email with temporary password & verification link sent to '+email,'success');
       addLog('create','fa-user-plus','Employee account created and activation email sent to '+email,'System Administrator');
     }
-    const acct={id:d.user_id,name:name,emp:(d.employee_number||emp),email:email,role:role,subjects:subjectIds,initials:initials,gradient:'linear-gradient(135deg,'+ACCT_INITIALS[Math.floor(Math.random()*ACCT_INITIALS.length)]+',#fcd34d)',status:'Pending Verification',last:(d.email_sent===false?'Email failed — share password manually':'Awaiting verification link')};
+    const acct={id:d.user_id,name:name,emp:'',email:email,role:role,subjects:subjectIds,initials:initials,gradient:'linear-gradient(135deg,'+ACCT_INITIALS[Math.floor(Math.random()*ACCT_INITIALS.length)]+',#fcd34d)',status:'Pending Verification',last:(d.email_sent===false?'Email failed — share password manually':'Awaiting verification link')};
     const all=getAccounts(); all.unshift(acct); saveAccounts(all);
     resetAddUserForm();
     closeModal('addUserModal');
@@ -3016,7 +3103,6 @@ function openEditUserModal(name){
   document.getElementById('editMiddleInitial').value=parts.length>2?(parts[1].replace('.','')):'';
   document.getElementById('editSuffix').value='';
   document.getElementById('editEmail').value=u.email||'';
-  document.getElementById('editEmployeeId').value=u.emp||'';
   document.getElementById('editContact').value=u.contact||'';
   document.getElementById('editRole').value=u.role||'Teacher';
   document.getElementById('editStatus').value=u.status||'Active';
@@ -3046,7 +3132,6 @@ function confirmUpdateEmployee(){
       u.name=(u.first+' '+u.surname).trim();
       u.initials=((u.first[0]||'')+(u.surname[0]||'')).toUpperCase();
       u.email=document.getElementById('editEmail').value.trim()||u.email;
-      u.emp=document.getElementById('editEmployeeId').value.trim()||u.emp;
       u.contact=document.getElementById('editContact').value.trim();
       u.role=document.getElementById('editRole').value;
       u.status=document.getElementById('editStatus').value;
@@ -3453,7 +3538,18 @@ function renderSecurity(){
     // blocked attacker from Nigeria. Expected bridge key: D.recentLogins.
     const rl=window.__saRecentLogins||[];
     if(!rl.length){TASS.empty.list(logins,{message:'No sign-in records yet.',hint:'Successful and failed logins appear here.'});}
-    else logins.innerHTML=rl.map(u=>'<div style="display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--gray-100);"><span style="width:8px;height:8px;border-radius:50%;background:'+(u.ok||'#34d399')+';flex-shrink:0;"></span><div style="flex:1;"><div style="font-size:12.5px;font-weight:600;">'+esc(u.name)+' <span style="color:var(--gray-400);font-weight:400;">· '+esc(u.role||'—')+'</span></div><div style="font-size:11px;color:var(--gray-500);">'+esc(u.time||'')+'</div></div></div>').join('');
+    else logins.innerHTML=rl.map(function(u){
+      const name=u.n||u.name||u.e||u.email||'Unknown';
+      const email=u.e||u.email||'';
+      const action=u.a||u.action||'signed in';
+      const when=u.t||u.time||'';
+      const color=u.level==='danger'?'#ef4444':(u.level==='warning'?'#f59e0b':'#34d399');
+      return '<div style="display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--gray-100);">'+
+        '<span style="width:8px;height:8px;border-radius:50%;background:'+color+';flex-shrink:0;"></span>'+
+        '<div style="flex:1;min-width:0;"><div style="font-size:12.5px;font-weight:600;">'+esc(name)+
+        (email?'<span style="color:var(--gray-400);font-weight:400;"> &middot; '+esc(email)+'</span>':'')+'</div>'+
+        '<div style="font-size:11px;color:var(--gray-500);">'+esc(action)+(when?' &middot; '+esc(when):'')+'</div></div></div>';
+    }).join('');
   }
 }
 
@@ -3780,7 +3876,9 @@ function renderSubjects(){
 function renderClassrooms(){
   var d = dirData();
   var selYear = dirYearSelect('classroomsYear', d.academicYears, d.year);
-  var all = (((d.classroomsByYear || {})[selYear]) || []).slice().sort(function (a, b) {
+  var allSource = (((d.classroomsByYear || {})[selYear]) || []);
+  var showArchived = !!(document.getElementById('classroomsShowArchived')||{}).checked;
+  var all = allSource.filter(function (r) { return showArchived || r.status === 'Active'; }).sort(function (a, b) {
     var subjectOrder = String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
     if (subjectOrder) return subjectOrder;
     var gradeOrder = (Number(a.gradeLevel) || 0) - (Number(b.gradeLevel) || 0);
@@ -3796,7 +3894,7 @@ function renderClassrooms(){
   var sub = document.getElementById('classroomsSub');
 
   if (sub) sub.textContent = selYear
-    ? 'Every virtual classroom in S.Y. ' + selYear
+    ? (showArchived ? 'Active and archived virtual classrooms in S.Y. ' : 'Active virtual classrooms in S.Y. ') + selYear
     : 'No active school year, so there is nothing to list yet.';
 
   if (grid) {
@@ -3828,7 +3926,8 @@ function renderClassrooms(){
            '<td>' + dirPill(r.status) + '</td>' +
            '<td style="white-space:nowrap;">' +
            '<button class="btn btn-ict btn-sm" title="View this classroom and see everything inside it" onclick="openClassroomViewer(' + vid + ')"><i class="fa-solid fa-eye"></i> View</button> ' +
-           '<button class="btn btn-outline btn-sm" title="Add or remove students in this class" onclick="openEnrollStudents(' + vid + ')"><i class="fa-solid fa-user-plus"></i> Enroll</button></td></tr>';
+           (String(r.status || '').toLowerCase() === 'active' ? '<button class="btn btn-outline btn-sm" title="Add or remove students in this class" onclick="openEnrollStudents(' + vid + ')"><i class="fa-solid fa-user-plus"></i> Enroll</button>' : '') +
+           '</td></tr>';
   }).join('');
 }
 
@@ -3886,7 +3985,7 @@ function renderStudents(){
   var filtered = range
     ? all.filter(function (r) { return studentLevelCode(r.grade) === saStudentLevel; })
     : all;
-  var rows = dirFilter(filtered, q && q.value, ['name', 'lrn', 'section', 'email', 'status']).slice().sort(function(a,b){var ga=parseInt(String(a.grade||'').replace(/\D+/g,''),10),gb=parseInt(String(b.grade||'').replace(/\D+/g,''),10);ga=isNaN(ga)?Number.MAX_SAFE_INTEGER:ga;gb=isNaN(gb)?Number.MAX_SAFE_INTEGER:gb;if(ga!==gb)return ga-gb;var sex=function(r){return r.sex==='M'?0:(r.sex==='F'?1:2);};if(sex(a)!==sex(b))return sex(a)-sex(b);return String(a.last||'').localeCompare(String(b.last||''),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});});
+  var rows = dirFilter(filtered, q && q.value, ['name', 'lrn', 'section', 'email', 'status']).slice().sort(function(a,b){return String(a.last||'').localeCompare(String(b.last||''),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});});
   var grid = document.getElementById('studentsStats');
   var sub = document.getElementById('studentsSub');
   var ttl = document.getElementById('studentsTableTitle');
@@ -4242,7 +4341,7 @@ function renderResourceLibrary(){
   var grade=(document.getElementById('repoGradePage')||{}).value||'';
   var subject=(document.getElementById('repoSubjectPage')||{}).value||'';
   var items=saResourceSource().filter(function(r){
-    return (!grade||parseInt(String(r.grade_level||r.gradeLevel||'').replace(/\D+/g,''),10)===parseInt(grade,10))&&
+    return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(r.subject||'')):parseInt(String(r.grade_level||r.gradeLevel||'').replace(/\D+/g,''),10)===parseInt(grade,10)))&&
       (!subject||r.subject===subject)&&
       (!q||(String(r.title)+' '+String(r.topic)+' '+String(r.subject)+' '+String(r.meta)).toLowerCase().indexOf(q)!==-1);
   });
@@ -4266,6 +4365,10 @@ function renderResourceLibrary(){
 let saResourceRepositorySubject='';
 function saResourceSubjects(){
   var seen={};
+  (window.__saRepositorySubjects||[]).forEach(function(s){
+    if(s.id==null)return;
+    seen[String(s.id)]={id:s.id,name:s.name||'',grade_level:s.gradeLevel==null?s.grade_level:s.gradeLevel};
+  });
   saResourceSource().forEach(function(r){
     if(r.subject_id==null)return;
     var key=String(r.subject_id);
@@ -4283,12 +4386,12 @@ function renderResourceLibrary(){
   var q=String((document.getElementById('repoSearchPage')||{}).value||'').toLowerCase();
   var grade=(document.getElementById('repoGradePage')||{}).value||'';
   var items=saResourceSource().filter(function(r){
-    return (!grade||Number(r.grade_level||r.gradeLevel)===Number(grade))&&
+    return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(r.subject||'')):Number(r.grade_level||r.gradeLevel)===Number(grade)))&&
       (!q||(String(r.title)+' '+String(r.topic)+' '+String(r.subject)+' '+String(r.meta)).toLowerCase().indexOf(q)!==-1);
   });
   var subjects=saResourceSubjects();
   if(!saResourceRepositorySubject){
-    var folders=subjects.filter(function(s){return (!grade||Number(s.grade_level)===Number(grade))&&(!q||String(s.name).toLowerCase().indexOf(q)!==-1||items.some(function(r){return String(r.subject_id)===String(s.id);}));});
+    var folders=subjects.filter(function(s){return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(s.name||'')):Number(s.grade_level)===Number(grade)))&&(!q||String(s.name).toLowerCase().indexOf(q)!==-1||items.some(function(r){return String(r.subject_id)===String(s.id);}));});
     if(!folders.length){grid.innerHTML='<div class="empty-block" style="text-align:center;padding:40px;color:var(--text-muted);"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block"></i>No subject folders found.</div>';return;}
     grid.innerHTML='<div class="resource-folder-grid">'+folders.map(function(s){var n=items.filter(function(r){return String(r.subject_id)===String(s.id);}).length;var label=saResourceSubjectLabel(s,subjects);return '<button type="button" class="resource-folder" data-subject="'+esc(s.id)+'" onclick="openSAResourceSubject(this.dataset.subject)" aria-label="Open '+esc(label)+' folder, '+n+' materials"><span class="resource-folder-icon"><i class="fa-solid fa-folder-open"></i></span><span class="resource-folder-copy"><span class="resource-folder-name">'+esc(label)+'</span><span class="resource-folder-count">'+n+' material'+(n===1?'':'s')+'</span></span><i class="fa-solid fa-chevron-right resource-folder-arrow" aria-hidden="true"></i></button>';}).join('')+'</div>';
     return;
@@ -4378,7 +4481,7 @@ function renderAssessmentLibrary(){
   var subject=(document.getElementById('assessRepoSubjectPage')||{}).value||'';
   var type=(document.getElementById('assessRepoTypePage')||{}).value||'';
   var items=all.filter(function(a){
-    return (!grade||parseInt(String(a.grade||a.gradeLevel||'').replace(/\D+/g,''),10)===parseInt(grade,10))&&
+    return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(a.subject||'')):parseInt(String(a.grade||a.gradeLevel||'').replace(/\D+/g,''),10)===parseInt(grade,10)))&&
       (!subject||a.subject===subject)&&
       (!type||a.method===type)&&
       (!q||(String(a.title)+' '+String(a.method)+' '+String(a.subject)+' '+String(a.by)).toLowerCase().indexOf(q)!==-1);
@@ -4398,9 +4501,10 @@ function renderAssessmentLibrary(){
 /* Assessment Repository mirrors the Teacher subject folders but stays
    read-only for the System Administrator dashboard. */
 let saAssessmentRepositorySubject='';
-function saAssessmentSubjectKey(a){return String(a.subjectId||((a.grade||a.gradeLevel||'')+'|'+(a.subject||'')));}
+function saAssessmentSubjectKey(a){return String(a.subjectId!=null?a.subjectId:((a.grade||a.gradeLevel||'')+'|'+(a.subject||'')));}
 function saAssessmentSubjects(rows){
   var seen={};
+  (window.__saRepositorySubjects||[]).forEach(function(s){if(s.id==null)return;seen[String(s.id)]={id:s.id,name:s.name||'',gradeLevel:s.gradeLevel==null?s.grade_level:s.gradeLevel};});
   rows.forEach(function(a){if(!a.subject)return;var key=saAssessmentSubjectKey(a);if(!seen[key])seen[key]={id:key,name:a.subject,gradeLevel:a.grade||a.gradeLevel||null};});
   return Object.keys(seen).map(function(k){return seen[k];}).sort(function(a,b){return (Number(a.gradeLevel)||0)-(Number(b.gradeLevel)||0)||String(a.name).localeCompare(String(b.name),undefined,{numeric:true,sensitivity:'base'});});
 }
@@ -4411,9 +4515,9 @@ function renderAssessmentLibrary(){
   var grade=(document.getElementById('assessRepoGradePage')||{}).value||'';
   var type=(document.getElementById('assessRepoTypePage')||{}).value||'';
   var subjects=saAssessmentSubjects(all);
-  var items=all.filter(function(a){return (!grade||Number(a.grade||a.gradeLevel)===Number(grade))&&(!type||(a.method||a.type)===type)&&(!q||(String(a.title)+' '+String(a.method||a.type)+' '+String(a.subject)+' '+String(a.by)).toLowerCase().indexOf(q)!==-1);});
+  var items=all.filter(function(a){return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(a.subject||'')):Number(a.grade||a.gradeLevel)===Number(grade)))&&(!type||(a.method||a.type)===type)&&(!q||(String(a.title)+' '+String(a.method||a.type)+' '+String(a.subject)+' '+String(a.by)).toLowerCase().indexOf(q)!==-1);});
   if(!saAssessmentRepositorySubject){
-    var folders=subjects.filter(function(s){return (!grade||Number(s.gradeLevel)===Number(grade))&&(!q||String(s.name).toLowerCase().indexOf(q)!==-1||items.some(function(a){return saAssessmentSubjectKey(a)===String(s.id);}));});
+    var folders=subjects.filter(function(s){return (!grade||(grade==='Kinder'?/kindergarten/i.test(String(s.name||'')):Number(s.gradeLevel)===Number(grade)))&&(!q||String(s.name).toLowerCase().indexOf(q)!==-1||items.some(function(a){return saAssessmentSubjectKey(a)===String(s.id);}));});
     if(!folders.length){grid.innerHTML='<div class="empty-block" style="text-align:center;padding:40px;color:var(--text-muted);"><i class="fa-solid fa-folder-open" style="font-size:34px;margin-bottom:10px;display:block"></i>No subject folders found.</div>';return;}
     grid.innerHTML='<div class="resource-folder-grid">'+folders.map(function(s){var n=items.filter(function(a){return saAssessmentSubjectKey(a)===String(s.id);}).length;var label=s.name+(subjects.filter(function(x){return x.name===s.name;}).length>1?' · Grade '+s.gradeLevel:'');return '<button type="button" class="resource-folder" data-subject="'+esc(s.id)+'" onclick="openSAAssessmentSubject(this.dataset.subject)" aria-label="Open '+esc(label)+' folder, '+n+' assessments"><span class="resource-folder-icon"><i class="fa-solid fa-folder-open"></i></span><span class="resource-folder-copy"><span class="resource-folder-name">'+esc(label)+'</span><span class="resource-folder-count">'+n+' assessment'+(n===1?'':'s')+'</span></span><i class="fa-solid fa-chevron-right resource-folder-arrow" aria-hidden="true"></i></button>';}).join('')+'</div>';
     return;
@@ -4909,6 +5013,11 @@ function createVirtualClassroom(){
   var tipe=document.getElementById('vcSubjectType').value;
   var period=(tipe==='Elective')?((document.getElementById('vcPeriod').value||'').trim()):'';
   if(tipe==='Elective'&&!period){ showToast('Elective classrooms need a grading period.','error'); return; }
+  var scheduleDay=document.getElementById('vcScheduleDay').value;
+  var scheduleStart=document.getElementById('vcScheduleStart').value;
+  var scheduleEnd=document.getElementById('vcScheduleEnd').value;
+  if(!scheduleDay||!scheduleStart||!scheduleEnd){ showToast('Choose the class day, start time, and end time.','error'); return; }
+  if(scheduleStart>=scheduleEnd){ showToast('The schedule end time must be later than the start time.','error'); return; }
   var teacherSel=document.getElementById('vcTeacher');
   var teacher=(teacherSel?teacherSel.value:'').trim();
   var teacherId=(teacherSel&&teacherSel.selectedIndex>=0)?(teacherSel.options[teacherSel.selectedIndex].getAttribute('data-id')||''):'';
@@ -4925,6 +5034,9 @@ function createVirtualClassroom(){
     teacher:teacher,
     teacher_id:teacherId,
     grading_period:period,
+    schedule_day:scheduleDay,
+    schedule_start_time:scheduleStart,
+    schedule_end_time:scheduleEnd,
     color:color
   }).then(function(d){
     // A create that fails validation now returns a 4xx with a message, which
@@ -5050,8 +5162,46 @@ function renderVCViewerHeader(d){
   var t = document.getElementById('vcViewerTitle');
   if(t) t.innerHTML = '<span style="width:14px;height:14px;border-radius:4px;background:' + esc(vc.themeColor || '#4F46E5') + ';display:inline-block;"></span>' + esc(vc.name);
   var m = document.getElementById('vcViewerMeta');
-  if(m) m.textContent = (vc.year || '—') + ' · Grade ' + (vc.gradeLevel || '?') + ' – ' + (vc.section || '—') + ' · Teacher: ' + (vc.teacher || 'Unassigned') + (vc.period ? ' · ' + vc.period : '') + ' · ' + vc.status + ' · Created ' + (vc.createdAt || '—');
+  if(m) m.textContent = (vc.year || '—') + ' · Grade ' + (vc.gradeLevel || '?') + ' – ' + (vc.section || '—') + ' · Teacher: ' + (vc.teacher || 'Unassigned') + (vc.period ? ' · ' + vc.period : '') + ' · ' + vc.status + (String(vc.status || '').toLowerCase() === 'active' ? '' : ' · Read-only') + ' · Created ' + (vc.createdAt || '—');
   document.title = vc.name + ' · Virtual Classroom';
+  var active = String(vc.status || '').toLowerCase() === 'active';
+  var edit = document.getElementById('vcViewerEditTeacher');
+  if(edit){
+    edit.href = edit.getAttribute('data-url').replace(/\/1\/update\/?$/, '/' + encodeURIComponent(vc.id) + '/update/');
+    edit.style.display = active ? '' : 'none';
+  }
+  var archive = document.getElementById('vcViewerArchive');
+  if(archive) archive.style.display = active ? '' : 'none';
+  var enroll = document.getElementById('vcViewerEnroll');
+  if(enroll) enroll.style.display = active ? '' : 'none';
+}
+function archiveCurrentClassroom(){
+  var data = vcViewerData();
+  var vc = data && data.virtualClassroom;
+  var button = document.getElementById('vcViewerArchive');
+  if(!vc || !button || String(vc.status || '').toLowerCase() !== 'active') return;
+  if(!window.confirm('Archive this classroom? Existing materials, submissions, and attendance will be preserved, but the classroom will become read-only.')) return;
+  button.disabled = true;
+  var url = button.getAttribute('data-url').replace(/\/1\/archive\/?$/, '/' + encodeURIComponent(vc.id) + '/archive/');
+  fetch(url, {
+    method:'POST',
+    credentials:'same-origin',
+    headers:{'Accept':'application/json','X-CSRFToken':getCsrfToken()}
+  }).then(function(response){
+    return response.json().then(function(payload){
+      if(!response.ok || !payload.ok) throw new Error(payload.message || 'Could not archive this classroom.');
+      vc.status = 'Archived';
+      (dirData().classrooms || []).forEach(function(row){ if(String(row.id) === String(vc.id)) row.status = 'Archived'; });
+      Object.keys(dirData().classroomsByYear || {}).forEach(function(year){
+        dirData().classroomsByYear[year].forEach(function(row){ if(String(row.id) === String(vc.id)) row.status = 'Archived'; });
+      });
+      renderVCViewerHeader(data);
+      renderClassrooms();
+      showToast('Virtual classroom archived. Existing records were preserved.','success');
+    });
+  }).catch(function(error){
+    showToast(error.message || 'Could not archive this classroom.','error');
+  }).then(function(){ button.disabled = false; });
 }
 function renderVCViewerStats(d){
   var grid = document.getElementById('vcViewerStats');
@@ -5192,9 +5342,10 @@ function renderAttendFilters(rows){
     var grades = [];
     rows.forEach(function (r) { if (r.grade != null && grades.indexOf(r.grade) === -1) grades.push(r.grade); });
     grades.sort(function (a, b) { return a - b; });
-    var opts = '<option value="">All Grades</option>' + grades.map(function (g) { return '<option value="' + g + '">Grade ' + g + '</option>'; }).join('');
+    var hasKinder = rows.some(function (r) { return /^KINDER\b/i.test(String(r.section || '')); });
+    var opts = '<option value="">All Grades</option>' + (hasKinder ? '<option value="Kinder">Kinder</option>' : '') + grades.map(function (g) { return '<option value="' + g + '">Grade ' + g + '</option>'; }).join('');
     if (gradeSel.innerHTML !== opts) gradeSel.innerHTML = opts;
-    if (saAttendGrade && grades.indexOf(Number(saAttendGrade)) === -1) { saAttendGrade = ''; gradeSel.value = ''; }
+    if (saAttendGrade && saAttendGrade !== 'Kinder' && grades.indexOf(Number(saAttendGrade)) === -1) { saAttendGrade = ''; gradeSel.value = ''; }
   }
   var btn = document.getElementById('attendRiskBtn');
   var cnt = document.getElementById('attendRiskCount');
@@ -5211,7 +5362,11 @@ function renderAttendanceOverview(){
 
   var allRows = (d.rows || []).slice();
   var rows = allRows;
-  if (saAttendGrade) rows = rows.filter(function (r) { return String(r.grade) === String(saAttendGrade); });
+  if (saAttendGrade) rows = rows.filter(function (r) {
+    return saAttendGrade === 'Kinder'
+      ? /^KINDER\b/i.test(String(r.section || ''))
+      : String(r.grade) === String(saAttendGrade);
+  });
   if (saAttendSectionQ) {
     var q = saAttendSectionQ.toLowerCase();
     rows = rows.filter(function (r) { return String(r.section || '—').toLowerCase().indexOf(q) !== -1; });
@@ -5488,6 +5643,7 @@ function applyAYFilter(){
 
 // ── CHARTS ──
 let userDistChart;
+const SA_CHART_COLORS=['#f59e0b','#2563eb','#16a34a','#e11d48','#7c3aed','#0891b2','#ea580c','#4f46e5','#65a30d','#db2777','#0d9488','#9333ea'];
 function initCharts() {
   if (userDistChart) userDistChart.destroy();
   const ctx = document.getElementById('userDistChart');
@@ -5501,15 +5657,17 @@ function initCharts() {
     type:'doughnut',
     data:{
       labels:[],
-      datasets:[{data:[],backgroundColor:['#fbbf24','#f59e0b','#f59e0b','#f59e0b','#94a8c4'],borderWidth:3,borderColor:'#fff',hoverOffset:8}]
+      datasets:[{data:[],backgroundColor:[],borderWidth:3,borderColor:'#fff',hoverOffset:8}]
     },
     options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{boxWidth:14,font:{size:12},padding:16}}}}
   });
 }
 // Push a real role distribution into the chart, or fall back to the empty state.
 function applyUserDistribution(rows){
-  const labels=(rows||[]).map(function(d){return d.label;});
-  const values=(rows||[]).map(function(d){return d.value;});
+  const chartRows=(rows||[]).filter(function(d){return Number(d.value)>0;});
+  const chartLabels=chartRows.map(function(d){return d.label;});
+  const values=chartRows.map(function(d){return d.value;});
+  const colors=chartLabels.map(function(_,i){return SA_CHART_COLORS[i%SA_CHART_COLORS.length];});
   const total=values.reduce(function(a,b){return a+(Number(b)||0);},0);
   if(userDistChart) userDistChart.destroy();
   if(!total){
@@ -5523,7 +5681,7 @@ function applyUserDistribution(rows){
   Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
   userDistChart=new Chart(ctx.getContext('2d'), {
     type:'doughnut',
-    data:{labels:labels,datasets:[{data:values,backgroundColor:['#fbbf24','#f59e0b','#f59e0b','#f59e0b','#94a8c4'],borderWidth:3,borderColor:'#fff',hoverOffset:8}]},
+    data:{labels:chartLabels,datasets:[{data:values,backgroundColor:colors,borderWidth:3,borderColor:'#fff',hoverOffset:8}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{boxWidth:14,font:{size:12},padding:16}}}}
   });
 }
@@ -5623,7 +5781,7 @@ refreshNotifications();
   .sidebar,.sidebar:hover,body.sidebar-expanded .sidebar{width:var(--sidebar-w) !important;padding:16px 10px;transform:translateX(-110%);box-shadow:4px 0 32px rgba(17,17,17,0.4) !important;transition:transform var(--transition),width var(--transition)}
   .sidebar.mobile-open{transform:translateX(0)}
   .sidebar-section-label,.sidebar:hover .sidebar-section-label,body.sidebar-expanded .sidebar .sidebar-section-label{opacity:1}
-  .nav-item{padding:10px 12px;gap:12px;justify-content:flex-start}
+  .nav-item{padding:7px 12px;gap:12px;justify-content:flex-start}
   .nav-item-icon{width:18px;min-width:18px}
   .nav-item-label,.sidebar:hover .nav-item-label,.sidebar.mobile-open .nav-item-label,body.sidebar-expanded .sidebar .nav-item-label,.sidebar:hover .nav-item span,.sidebar.mobile-open .nav-item span,body.sidebar-expanded .sidebar .nav-item span{opacity:1 !important;max-width:200px}
   .nav-item-badge,.sidebar:hover .nav-item-badge,body.sidebar-expanded .sidebar .nav-item-badge{opacity:1}
@@ -5766,7 +5924,7 @@ header{ background:linear-gradient(90deg,var(--header-bg),#b45309); }
 /* ---------- Touch-friendly hit areas (phones/tablets) ---------- */
 @media (hover:none),(pointer:coarse){
   .icon-btn,.dark-toggle,.hamburger-btn{ width:42px; height:42px; border-radius:11px; }
-  .nav-item{ padding:12px 0; }
+  .nav-item{ padding:9px 0; }
   .btn{ padding-top:11px; padding-bottom:11px; }
   .form-control,select.form-control,input[type="search"],.search-bar,.search-input{ min-height:44px; }
 }
@@ -6310,7 +6468,7 @@ window.applySystemAdminPayload = function(D) {
     // the measured uptime only when D.health.uptime is present.
     if(wels.length>=3){
       wels[0].textContent=num(D.stats.total); wels[0].classList.remove('tass-empty-val');
-      wels[1].textContent=num(D.stats.pending); wels[1].classList.remove('tass-empty-val');
+      wels[1].textContent=num(Array.isArray(D.alerts)?D.alerts.length:0); wels[1].classList.remove('tass-empty-val');
       var up=(D.health&&D.health.uptime)?D.health.uptime:'—';
       wels[2].textContent=up; wels[2].classList.toggle('tass-empty-val', up==='—');
     }
@@ -6321,6 +6479,8 @@ window.applySystemAdminPayload = function(D) {
     healthSeed.cpu=D.health.cpu; healthSeed.mem=D.health.mem; healthSeed.disk=D.health.disk;
     healthSeed.uptime=D.health.uptime; healthSeed.response=D.health.response; healthSeed.backup=D.health.backup;
     healthSeed.cpuSub=D.health.cpuSub; healthSeed.memSub=D.health.memSub; healthSeed.diskSub=D.health.diskSub;
+    var uptimeLabel=document.querySelector('#view-dashboard .welcome-stat:nth-child(3) .lbl');
+    if(uptimeLabel)uptimeLabel.textContent='Database Uptime';
     if(D.health.sessions!=null) window.__saHealthStats=Object.assign({},window.__saHealthStats||{},{sessions:D.health.sessions});
   }
   if(D.services){
@@ -6329,8 +6489,10 @@ window.applySystemAdminPayload = function(D) {
   }
   // Dashboard security alerts: previously three invented cards, one of which
   // claimed a blocked brute-force from a named individual.
-  if(D.alerts){
+  if(Array.isArray(D.alerts)){
     window.__saAlerts = D.alerts;
+    var alertTile=document.querySelector('#view-dashboard .welcome-stat:nth-child(2) .val');
+    if(alertTile){alertTile.textContent=Number(D.alerts.length).toLocaleString();alertTile.classList.remove('tass-empty-val');}
     // Address the alerts card by id, never by position. These two renderers
     // used positional lookups (first card-body / second card inside
     // #view-dashboard); adding the calendar card at the top shifted them, so
@@ -6401,6 +6563,7 @@ window.applySystemAdminPayload = function(D) {
   if(Array.isArray(D.accounts)) window.__saAccounts = D.accounts;
   if(D.students) window.__saStudents = D.students;
   if(D.assessments) window.__saAssessments = D.assessments;
+  if(Array.isArray(D.repositorySubjects)) window.__saRepositorySubjects = D.repositorySubjects;
   if(D.announcements) window.__saAnnouncements = D.announcements;
   if(D.vcOptions) window.__saVCOptions = D.vcOptions;
   if(D.attendance) window.__saAttendance = D.attendance;
@@ -6514,5 +6677,6 @@ window.csrfToken = (function () {
 {{ menu_permission_codenames|json_script:"menu-permission-codenames" }}
 <script src="{% static 'js/menu_permissions.js' %}" defer></script>
 <script src="{% static 'js/refresh_state.js' %}?v=1"></script>
+{% include "feedback/widget.html" %}
 </body>
 </html>

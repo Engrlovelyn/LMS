@@ -1,5 +1,6 @@
 import json
 import re
+import datetime
 from html.parser import HTMLParser
 
 from django.contrib.auth.models import Group
@@ -475,10 +476,10 @@ def test_shared_renderer_is_loaded(self):
 
 
 class PrincipalCampusScopeTests(TestCase):
-    """Both principals share one screen but must never see the other campus.
+    """Principal campus visibility is applied to dashboard data.
 
-    The Elementary Principal (Grades 1-6) and the High School Principal
-    (Grades 7-12) reach the same ``dashboards:principal`` view. The scope is
+    The whole-school Principal and legacy Elementary Principal reach the same
+    ``dashboards:principal`` view. The scope is
     derived from the role codes in their RoleAssignments -- the same rows the
     group sync reads -- so the dashboard rows and announcement feed have to
     come from their campus only.
@@ -569,21 +570,80 @@ class PrincipalCampusScopeTests(TestCase):
         ann_titles = [a["title"] for a in payload["announcements"]]
         self.assertIn("Elementary Foundation Day", ann_titles)
         self.assertNotIn("High School Prom", ann_titles)
+        insights = payload["schoolInsights"]
+        self.assertEqual(insights["yearComparison"]["current"]["classes"], 1)
+        self.assertTrue(all(row["grade"] <= 6 for row in insights["readiness"]["subjectsWithoutClass"]))
+        self.assertTrue(all(row["grade"] <= 6 for row in insights["attendance"]["chronicAbsences"]))
+        self.assertTrue(all(row["grade"] <= 6 for row in insights["teacherFollowUp"]["inactiveClasses"]))
+        self.assertIn("assessmentFollowUp", insights)
+        self.assertIn("studentSupport", insights)
 
-    def test_hs_principal_sees_only_grades_7_12(self):
-        self._login("hs-principal@tass.test", "principal", self.role_hs)
+    def test_principal_sees_elementary_and_high_school(self):
+        self._login("principal@tass.test", "principal", self.role_hs)
         payload = self.client.get(reverse("dashboards:principal")).context["dashboard_json"]
-        self.assertEqual(payload["campus"]["code"], "high_school")
-        self.assertEqual(payload["campus"]["scopes"], ["high_school"])
+        self.assertEqual(payload["campus"]["code"], "whole_school")
+        self.assertEqual(payload["campus"]["scopes"], ["whole_school"])
         class_titles = [c["title"] for c in payload["classes"]]
         self.assertTrue(any("Grade 9" in t for t in class_titles), class_titles)
-        self.assertFalse(any("Grade 3" in t or "Science" in t for t in class_titles))
+        self.assertTrue(any("Grade 3" in t or "Science" in t for t in class_titles), class_titles)
         ann_titles = [a["title"] for a in payload["announcements"]]
         self.assertIn("High School Prom", ann_titles)
-        self.assertNotIn("Elementary Foundation Day", ann_titles)
+        self.assertIn("Elementary Foundation Day", ann_titles)
+
+    def test_group_only_principals_get_their_campus_scope(self):
+        from apps.accounts import campus
+        from apps.accounts.models import StudentProfile
+        from apps.academic_structure.models import StudentEnrollment
+        from apps.dashboards.context import principal_context
+
+        cases = (
+            ("elementary_principal", campus.ELEMENTARY, {3}),
+            ("principal", campus.WHOLE_SCHOOL, {3, 9}),
+        )
+        for index, (role_code, expected_scope, expected_grades) in enumerate(cases):
+            with self.subTest(role=role_code):
+                user = User.objects.create_user(
+                    email="group-only-{}@tass.test".format(index),
+                    password="pass12345x",
+                    status=User.Status.ACTIVE,
+                )
+                user.groups.add(Group.objects.get_or_create(name=role_code)[0])
+                self.assertEqual(campus.campus_scopes_for(user), {expected_scope})
+                for grade, section in ((3, self.section_elem), (9, self.section_hs)):
+                    if grade in expected_grades:
+                        student_user = User.objects.create_user(
+                            email="{}-student-{}@tass.test".format(role_code, grade),
+                            password="pass12345x",
+                            status=User.Status.ACTIVE,
+                        )
+                        student = StudentProfile.objects.create(
+                            user=student_user,
+                            lrn="CAMPUS-{}-{}".format(index, grade),
+                            first_name="Campus",
+                            last_name="Student {} {}".format(index, grade),
+                            sex="F",
+                            birthdate=datetime.date(2012, 1, 1),
+                        )
+                        StudentEnrollment.objects.create(
+                            student=student, academic_year=self.year, section=section,
+                        )
+
+                payload = principal_context(user)["dashboard_json"]
+
+                self.assertEqual(payload["campus"]["code"], expected_scope)
+                visible_grades = {
+                    row["gradeLevel"] for row in payload["directory"]["sections"]
+                }
+                self.assertTrue(expected_grades.issubset(visible_grades), visible_grades)
+                if expected_scope == campus.ELEMENTARY:
+                    self.assertNotIn(9, visible_grades)
+                year_rows = payload["directory"]["studentsByYear"][self.year.label]
+                student_grades = {row["grade"] for row in year_rows}
+                self.assertEqual(student_grades, expected_grades)
+                self.assertEqual({row["grade"] for row in payload["students"]}, expected_grades)
 
     def test_live_dashboard_payload_preserves_selected_academic_year(self):
-        self._login("hs-live@tass.test", "principal", self.role_hs)
+        self._login("principal-live@tass.test", "principal", self.role_hs)
         response = self.client.get(
             reverse("dashboards:live_dashboard_data"),
             {"year": str(self.year.pk)},
@@ -594,7 +654,83 @@ class PrincipalCampusScopeTests(TestCase):
         self.assertEqual(payload["yearId"], self.year.pk)
         class_titles = [c["title"] for c in payload["classes"]]
         self.assertTrue(any("Grade 9" in title for title in class_titles), class_titles)
-        self.assertFalse(any("Grade 3" in title for title in class_titles))
+        self.assertTrue(any("Grade 3" in title for title in class_titles), class_titles)
+
+    def test_teacher_detail_payload_uses_selected_teacher_posts_and_assessments(self):
+        from django.utils import timezone
+        from apps.accounts.models import StudentProfile
+        from apps.assessments.models import (
+            Assessment, AssessmentAssignment, AssessmentPart, Submission,
+        )
+        from apps.dashboards.context import principal_context
+        from apps.teaching_learning.models import (
+            LearningResource, LearningResourcePlacement, Topic,
+        )
+
+        teacher_group = Group.objects.get_or_create(name="teacher")[0]
+        self.teacher.groups.add(teacher_group)
+        topic = Topic.objects.create(virtual_classroom=self.vc_hs, name="Motion")
+        resource = LearningResource.objects.create(
+            subject=self.vc_hs.subject,
+            academic_year=self.year,
+            uploaded_by=self.teacher,
+            title="Teacher's physics notes",
+            resource_type=LearningResource.TYPE_LINK,
+            external_link="https://example.test/physics-notes",
+        )
+        LearningResourcePlacement.objects.create(
+            resource=resource,
+            virtual_classroom=self.vc_hs,
+            topic=topic,
+            placed_by=self.teacher,
+        )
+        assessment = Assessment.objects.create(
+            subject=self.vc_hs.subject,
+            academic_year=self.year,
+            created_by=self.teacher,
+            title="Motion Quiz",
+            assessment_method=Assessment.METHOD_QUIZ,
+            assessment_type=Assessment.TYPE_WRITTEN_ORAL,
+            status=Assessment.STATUS_ACTIVE,
+            submission_deadline=timezone.now() + datetime.timedelta(days=1),
+        )
+        AssessmentPart.objects.create(
+            assessment=assessment,
+            question_type=AssessmentPart.TYPE_MULTIPLE_CHOICE,
+            order=1,
+            items={"item_1": {"question": "Q?", "choices": ["A", "B"], "correct_answer": "A", "point": 10}},
+        )
+        assignment = AssessmentAssignment.objects.create(
+            assessment=assessment,
+            virtual_classroom=self.vc_hs,
+            assigned_by=self.teacher,
+        )
+        student_user = User.objects.create_user(email="detail-student@tass.test", password="pass12345x")
+        student_user.status = User.Status.ACTIVE
+        student_user.save()
+        student = StudentProfile.objects.create(
+            user=student_user, lrn="DETAIL-1", first_name="Mia", last_name="Learner",
+            sex="F", birthdate=datetime.date(2012, 1, 1),
+        )
+        Submission.objects.create(
+            assessment_assignment=assignment, student=student, total_score=7.5,
+            grading_status=Submission.GRADING_COMPLETE,
+        )
+
+        payload = principal_context(self._login("hs-detail@tass.test", "principal", self.role_hs))["dashboard_json"]
+        row = next(t for t in payload["teachers"] if t["id"] == "t{}".format(self.teacher.pk))
+
+        self.assertEqual(row["uploads"], 1)
+        self.assertEqual(row["assessments"], 1)
+        self.assertEqual(row["materialsList"][0]["name"], "Teacher's physics notes")
+        self.assertEqual(row["assessmentsList"][0]["title"], "Motion Quiz")
+        self.assertEqual(row["assessmentsList"][0]["submissions"], 1)
+        self.assertEqual(row["assessmentsList"][0]["average"], 75.0)
+        self.assertEqual(row["postingActivity"]["materials"][3], 1)
+        self.assertEqual(row["postingActivity"]["assessments"][3], 1)
+        self.assertEqual(row["periodMetrics"]["week"], {"materials": 1, "assessments": 1})
+        self.assertEqual(sum(row["bars"]), 2)
+        self.assertEqual(row["contentBreakdown"]["values"], [1, 1, 0])
 
 
 class RegistrarMonitoringPayloadTests(TestCase):
@@ -963,10 +1099,142 @@ class StudentAnnouncementTargetTests(TestCase):
         self.assertTrue(rows)
         self.assertEqual(rows[0]["announcement_id"], self.school_ann.pk)
 
+    def test_empty_school_announcement_list_is_authoritative(self):
+        self.school_ann.status = "archived"
+        self.school_ann.save(update_fields=["status"])
+        self.assertEqual(self._payload()["schoolAnnouncements"], [])
+
     def test_class_announcement_rows_expose_raw_id(self):
         rows = self._payload()["announcements_by_classroom"][str(self.vc.pk)]
         self.assertTrue(rows)
         self.assertEqual(rows[0]["announcement_id"], self.class_ann.pk)
+
+
+class TeacherReportDataAccuracyTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.utils import timezone
+        from apps.accounts.models import StudentProfile
+        from apps.academic_structure.models import AcademicYear, Section, Subject
+        from apps.attendance.models import AttendanceRecord, AttendanceSession
+        from apps.assessments.models import (
+            Assessment, AssessmentAssignment, AssessmentPart, Submission,
+        )
+        from apps.virtual_classrooms.models import VirtualClassroom, VirtualClassroomEnrollment
+
+        cls.year = AcademicYear.objects.create(
+            label="2026 TR", start_date=datetime.date(2026, 6, 1),
+            end_date=datetime.date(2027, 5, 31), status="ACTIVE",
+        )
+        section = Section.objects.create(academic_year=cls.year, name="TR", grade_level=9)
+        subject = Subject.objects.create(academic_year=cls.year, name="Science", grade_level=9)
+        cls.teacher = User.objects.create_user(email="report_teacher@tass.test", password="pass12345x")
+        cls.teacher.status = "active"
+        cls.teacher.save(update_fields=["status", "is_active"])
+        cls.vc = VirtualClassroom.objects.create(
+            academic_year=cls.year, section=section, subject=subject, teacher=cls.teacher
+        )
+        cls.students = []
+        for index, (first, last) in enumerate((("Ana", "Present"), ("Ben", "Absent")), start=1):
+            user = User.objects.create_user(email="report_student{}@tass.test".format(index), password="pass12345x")
+            user.status = "active"
+            user.save(update_fields=["status", "is_active"])
+            profile = StudentProfile.objects.create(
+                user=user, lrn="REPORT-{}".format(index), first_name=first,
+                last_name=last, sex="M", birthdate=datetime.date(2012, 1, 1),
+            )
+            VirtualClassroomEnrollment.objects.create(virtual_classroom=cls.vc, student=profile)
+            cls.students.append(profile)
+
+        for day in (1, 2):
+            session = AttendanceSession.objects.create(
+                virtual_classroom=cls.vc,
+                session_date=datetime.date(2026, 6, day),
+                created_by=cls.teacher,
+            )
+            AttendanceRecord.objects.create(
+                session=session,
+                student=cls.students[0],
+                status=AttendanceRecord.PRESENT_ON_TIME if day == 1 else AttendanceRecord.PRESENT_LATE,
+            )
+            AttendanceRecord.objects.create(
+                session=session,
+                student=cls.students[1],
+                status=AttendanceRecord.ABSENT_EXCUSED if day == 1 else AttendanceRecord.ABSENT_UNEXCUSED,
+                remark="Family emergency" if day == 1 else "",
+            )
+
+        cls.assignments = []
+        for index, title in enumerate(("Quiz", "Project"), start=1):
+            assessment = Assessment.objects.create(
+                subject=subject,
+                academic_year=cls.year,
+                created_by=cls.teacher,
+                title=title,
+                assessment_method=Assessment.METHOD_QUIZ,
+                assessment_type=Assessment.TYPE_WRITTEN_ORAL,
+                status=Assessment.STATUS_ACTIVE,
+                submission_deadline=timezone.now() + datetime.timedelta(days=1),
+            )
+            AssessmentPart.objects.create(
+                assessment=assessment,
+                question_type=AssessmentPart.TYPE_MULTIPLE_CHOICE,
+                order=1,
+                items={"item_1": {"question": "Q?", "choices": ["A", "B"], "correct_answer": "A", "point": 100}},
+            )
+            assignment = AssessmentAssignment.objects.create(
+                assessment=assessment, virtual_classroom=cls.vc, assigned_by=cls.teacher
+            )
+            cls.assignments.append(assignment)
+
+        late_submission = Submission.objects.create(
+            assessment_assignment=cls.assignments[0], student=cls.students[0],
+            total_score=80, grading_status=Submission.GRADING_COMPLETE,
+        )
+        Submission.objects.filter(pk=late_submission.pk).update(is_late=True)
+        Submission.objects.create(
+            assessment_assignment=cls.assignments[0], student=cls.students[1],
+            total_score=50, grading_status=Submission.GRADING_COMPLETE,
+        )
+
+    def test_report_counts_sessions_separately_from_student_attendance_rows(self):
+        from apps.dashboards.context import _teacher_report_data
+
+        report = _teacher_report_data([self.vc])
+        rows = {row["name"]: row for row in report["students"]}
+
+        self.assertEqual(report["attendance_sessions"], 2)
+        self.assertEqual(sum(row["att"]["total"] for row in rows.values()), 4)
+        ana = rows["Ana Present"]["att"]
+        self.assertEqual((ana["present"], ana["late"], ana["absent"], ana["total"], ana["pct"]), (2, 1, 0, 2, 100))
+        ben = rows["Ben Absent"]["att"]
+        self.assertEqual((ben["present"], ben["absent"], ben["excused"], ben["total"], ben["pct"]), (0, 2, 1, 2, 0))
+
+    def test_submission_scores_and_risk_metrics_use_the_correct_class_data(self):
+        from apps.dashboards.context import _teacher_report_data
+
+        report = _teacher_report_data([self.vc])
+        rows = {row["name"]: row for row in report["students"]}
+        ana, ben = rows["Ana Present"], rows["Ben Absent"]
+
+        self.assertEqual(ana["sub"], {"submitted": 1, "late": 1, "missing": 1, "expected": 2, "rate": 50})
+        self.assertEqual(ben["sub"], {"submitted": 1, "late": 0, "missing": 1, "expected": 2, "rate": 50})
+        self.assertEqual((ana["score"]["avg"], ana["score"]["graded"]), (80.0, 1))
+        self.assertEqual((ben["score"]["avg"], ben["score"]["graded"]), (50.0, 1))
+        self.assertFalse(ana["risk"]["at_risk"])
+        self.assertTrue(ben["risk"]["at_risk"])
+
+    def test_teacher_class_cards_keep_correct_batched_totals(self):
+        from apps.dashboards.context import teacher_context
+
+        result = teacher_context(self.teacher)
+
+        self.assertEqual(len(result["class_items"]), 1)
+        card = result["class_items"][0]
+        self.assertEqual(card["students_count"], 2)
+        self.assertEqual(card["assessments_count"], 2)
+        self.assertEqual(card["topics_count"], 0)
+        self.assertEqual(card["resources_count"], 0)
 
 
 class RegistrarCalendarWriteTests(TestCase):

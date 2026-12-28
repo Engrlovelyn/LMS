@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db import IntegrityError
 from django.db.models import Q, Sum
+from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -41,6 +42,7 @@ def _classrooms_for_user(user):
         return VirtualClassroom.objects.filter(
             enrollments__student=user.student_profile,
             enrollments__status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            status=VirtualClassroom.STATUS_ACTIVE,
         ).distinct()
     return VirtualClassroom.objects.none()
 
@@ -137,7 +139,21 @@ def classroom_add(request):
     # Any holder of `create_virtual_classroom` may create a classroom here --
     # including a teacher who was granted the permission -- rather than being
     # limited to the registrar/coordinator role groups.
-    form = VirtualClassroomForm(request.POST or None, request.FILES or None)
+    instance = None
+    if request.method == "POST":
+        year_id = request.POST.get("academic_year", "")
+        section_id = request.POST.get("section", "")
+        subject_id = request.POST.get("subject", "")
+        if all(value.isdecimal() for value in (year_id, section_id, subject_id)):
+            instance = VirtualClassroom.objects.filter(
+                academic_year_id=year_id,
+                section_id=section_id,
+                subject_id=subject_id,
+                status=VirtualClassroom.STATUS_ACTIVE,
+            ).first()
+    form = VirtualClassroomForm(
+        request.POST or None, request.FILES or None, instance=instance
+    )
     if request.method == "POST" and form.is_valid():
         try:
             classroom = form.save(commit=False)
@@ -147,6 +163,7 @@ def classroom_add(request):
                 classroom.teacher = pick_section_teacher(
                     classroom.section,
                     preferred=getattr(classroom.section, "adviser", None),
+                    exclude_classroom=instance,
                 )
             classroom.save()
         except IntegrityError:
@@ -165,7 +182,11 @@ def classroom_add(request):
             notify_teacher_classroom_assignment(classroom, assigned_by=request.user)
         except Exception:
             pass
-        messages.success(request, "Virtual classroom created successfully.")
+        messages.success(
+            request,
+            "Virtual classroom updated for the new grading period."
+            if instance else "Virtual classroom created successfully.",
+        )
         return redirect(reverse("classrooms:classroom_detail", args=[classroom.pk]))
     return render(
         request,
@@ -178,8 +199,6 @@ def classroom_add(request):
 def classroom_detail(request, pk):
     classroom = get_object_or_404(VirtualClassroom, pk=pk)
     if not _can_access_classroom(classroom, request.user):
-        from django.http import HttpResponseForbidden
-
         return HttpResponseForbidden("You do not have permission to access this page.")
     enrollments = order_students(
         classroom.enrollments.select_related("student").filter(
@@ -187,7 +206,10 @@ def classroom_detail(request, pk):
         ),
         prefix="student__",
     )
-    is_teacher = _can_teach_classroom(classroom, request.user)
+    is_teacher = (
+        classroom.status == VirtualClassroom.STATUS_ACTIVE
+        and _can_teach_classroom(classroom, request.user)
+    )
 
     topics = (
         classroom.topics.prefetch_related("resource_placements__resource")
@@ -310,6 +332,7 @@ def classroom_detail(request, pk):
 
     context = {
         "classroom": classroom,
+        "is_read_only": classroom.status != VirtualClassroom.STATUS_ACTIVE,
         "now": timezone.now(),
         "is_teacher": is_teacher,
         "is_student": request.user.groups.filter(name="student").exists() and not is_teacher,
@@ -332,8 +355,11 @@ def classroom_detail(request, pk):
 @perm_required("update_virtual_classroom")
 def classroom_update(request, pk):
     classroom = get_object_or_404(VirtualClassroom, pk=pk)
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     old_teacher_id = classroom.teacher_id
     form = VirtualClassroomForm(request.POST or None, request.FILES or None, instance=classroom)
+    form.fields.pop("status", None)
     if request.method == "POST" and form.is_valid():
         try:
             updated_classroom = form.save()
@@ -364,15 +390,22 @@ def classroom_update(request, pk):
 def classroom_archive(request, pk):
     if request.method == "POST":
         classroom = get_object_or_404(VirtualClassroom, pk=pk)
-        classroom.status = VirtualClassroom.STATUS_ARCHIVED
-        classroom.save()
+        if classroom.status != VirtualClassroom.STATUS_ARCHIVED:
+            classroom.status = VirtualClassroom.STATUS_ARCHIVED
+            classroom.save(update_fields=["status"])
         messages.success(request, "Virtual classroom archived.")
+        if "application/json" in request.headers.get("Accept", ""):
+            return JsonResponse({"ok": True, "status": classroom.status})
+    elif "application/json" in request.headers.get("Accept", ""):
+        return JsonResponse({"ok": False, "message": "A POST request is required."}, status=405)
     return redirect(reverse("classrooms:classroom_list"))
 
 
 @perm_required("enroll_students_to_vc")
 def classroom_enroll(request, pk):
     classroom = get_object_or_404(VirtualClassroom, pk=pk)
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     form = VirtualClassroomEnrollForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         selected = form.cleaned_data["students"]
@@ -407,6 +440,8 @@ def classroom_enroll(request, pk):
 @perm_required("add_student_to_class")
 def classroom_add_student(request, pk):
     classroom = get_object_or_404(VirtualClassroom, pk=pk)
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     active_ids = classroom.enrollments.filter(
         status=VirtualClassroomEnrollment.STATUS_ACTIVE
     ).values_list("student_id", flat=True)
@@ -433,11 +468,14 @@ def classroom_add_student(request, pk):
 
 @perm_required("archive_student_from_class")
 def classroom_remove_student(request, pk, enrollment_pk):
+    classroom = get_object_or_404(VirtualClassroom, pk=pk)
+    if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if request.method == "POST":
         enrollment = get_object_or_404(
             VirtualClassroomEnrollment,
             pk=enrollment_pk,
-            virtual_classroom_id=pk,
+            virtual_classroom=classroom,
         )
         enrollment.status = VirtualClassroomEnrollment.STATUS_REMOVED
         from django.utils import timezone

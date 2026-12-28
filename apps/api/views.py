@@ -29,6 +29,7 @@ from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.http import FileResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse
+from django.utils.dateparse import parse_time
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_POST, require_GET
@@ -553,8 +554,8 @@ def accounts(request):
 
         employee = _employee(user)
         if employee is None:
-            candidate_emp = emp_no or f"EMP-{user.pk:04d}"
-            if EmployeeProfile.objects.filter(employee_number=candidate_emp).exists():
+            candidate_emp = emp_no or None
+            if candidate_emp and EmployeeProfile.objects.filter(employee_number=candidate_emp).exists():
                 candidate_emp = f"{candidate_emp}-{user.pk}"
             employee = EmployeeProfile.objects.create(
                 user=user,
@@ -673,9 +674,9 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")
 def _field_errors(email, first, last, mi, emp_no, contact, suffix):
     """Validate one employee payload the way the database would.
 
+    Employee numbers are optional because staff accounts may not have one.
     Django does not check field lengths or regex validators on ``.save()``, so
-    an over-long employee number reached Postgres and raised DataError *after*
-    the User row had already been committed, leaving a half-built account.
+    an over-long provided number could fail account creation.
     Returns a {field: message} dict; empty means valid.
     """
     errors = {}
@@ -702,13 +703,11 @@ def _field_errors(email, first, last, mi, emp_no, contact, suffix):
         elif not re.match(r"^[A-Za-z]\.?$", mi):
             errors["middle_initial"] = "Middle initial must be a single letter, e.g. M."
 
-    if not emp_no:
-        errors["employee_number"] = "Employee ID is required."
-    elif len(emp_no) > 15:
+    if emp_no and len(emp_no) > 15:
         errors["employee_number"] = (
             f"Employee ID must be 15 characters or fewer (got {len(emp_no)})."
         )
-    elif not re.match(r"^[A-Za-z0-9._/-]+$", emp_no):
+    elif emp_no and not re.match(r"^[A-Za-z0-9._/-]+$", emp_no):
         errors["employee_number"] = (
             "Employee ID may only contain letters, numbers, dot, dash, slash and underscore."
         )
@@ -842,7 +841,7 @@ def account_create(request):
             user, temp_password = _generate_credentials(email)
             EmployeeProfile.objects.create(
                 user=user,
-                employee_number=emp_no,
+                employee_number=emp_no or None,
                 first_name=first,
                 last_name=last,
                 middle_initial=mi,
@@ -1707,7 +1706,11 @@ def academic_structure(request):
         period = normalize_grading_period(
             row.get("gradingPeriod") or row.get("grading_period") or ""
         )
-        vc = VirtualClassroom.objects.filter(subject=subj, section=sec, academic_year=year, grading_period=period).first()
+        vc = VirtualClassroom.objects.filter(
+            subject=subj, section=sec, academic_year=year, status=STATUS_ACTIVE
+        ).first() or VirtualClassroom.objects.filter(
+            subject=subj, section=sec, academic_year=year
+        ).order_by("pk").first()
         teacher = _resolve_teacher(row.get("teacher"))
         # One teacher per virtual classroom. A bulk import shouldn't abort on a
         # clash, so fall back to an available teacher for that section.
@@ -1719,6 +1722,7 @@ def academic_structure(request):
                 schedule=(row.get("schedule") or row.get("teacherSchedule") or row.get("classSchedule") or "").strip(),
             )
         else:
+            vc.grading_period = period
             if teacher and vc.teacher_id != teacher.pk:
                 vc.teacher = teacher
             color = row.get("color") or row.get("themeColor")
@@ -1756,6 +1760,10 @@ def _vc_serialize(vc):
         "teacherId": vc.teacher_id,
         "gradingPeriod": vc.grading_period,
         "schedule": vc.schedule,
+        "scheduleDay": vc.schedule_day,
+        "scheduleStartTime": vc.schedule_start_time.strftime("%H:%M") if vc.schedule_start_time else "",
+        "scheduleEndTime": vc.schedule_end_time.strftime("%H:%M") if vc.schedule_end_time else "",
+        "scheduleDisplay": vc.schedule_display,
         "themeColor": vc.theme_color,
         "year": vc.academic_year.label if vc.academic_year_id else "",
         "status": vc.get_status_display(),
@@ -1868,7 +1876,16 @@ def virtual_classroom_create(request):
             data.get("gradingPeriod") or data.get("grading_period") or data.get("period") or ""
         ),
     ).first()
+    if existing_classroom and existing_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return _err("Archived classrooms are read-only.", 403)
     old_teacher_id = existing_classroom.teacher_id if existing_classroom else None
+    schedule_day = data.get("schedule_day") or data.get("scheduleDay") or ""
+    schedule_start_time = parse_time(str(data.get("schedule_start_time") or data.get("scheduleStartTime") or ""))
+    schedule_end_time = parse_time(str(data.get("schedule_end_time") or data.get("scheduleEndTime") or ""))
+    if (data.get("schedule_start_time") or data.get("scheduleStartTime")) and schedule_start_time is None:
+        return _err("Enter a valid schedule start time.")
+    if (data.get("schedule_end_time") or data.get("scheduleEndTime")) and schedule_end_time is None:
+        return _err("Enter a valid schedule end time.")
     try:
         vc, created = create_virtual_classroom(
             academic_year=year,
@@ -1887,6 +1904,9 @@ def virtual_classroom_create(request):
                 or data.get("classSchedule")
                 or ""
             ),
+            schedule_day=schedule_day,
+            schedule_start_time=schedule_start_time,
+            schedule_end_time=schedule_end_time,
             theme_color=data.get("color") or data.get("themeColor"),
         )
     except ValidationError as exc:
@@ -2623,6 +2643,8 @@ def class_announcements(request):
     vc = VirtualClassroom.objects.filter(pk=vc_id).first()
     if vc is None:
         return _err("Virtual classroom not found.")
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return _err("Archived classrooms are read-only.", 403)
     if not (vc.teacher_id == request.user.pk or _is_staff_admin(request.user)):
         return _err("You may only post announcements in your own virtual classroom.")
     archived = bool(data.get("archived"))
@@ -3218,6 +3240,8 @@ def vc_theme(request):
 
     if vc is None:
         return _err("Virtual Classroom not found for this teacher.", 404)
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return _err("Archived classrooms are read-only.", 403)
 
     color = (data.get("color") or "").strip()
     if color:
@@ -3257,7 +3281,6 @@ def vc_enroll(request):
     ).first()
     if vc is None:
         return _err("Virtual Classroom not found.", 404)
-
     lrns = data.get("students") or data.get("lrns") or []
     if not isinstance(lrns, list):
         return _err("Expected a list of LRNs under 'students'.")
@@ -3288,12 +3311,25 @@ def vc_enroll(request):
                 status=VirtualClassroomEnrollment.STATUS_ACTIVE,
             ).values_list("student_id", flat=True)
         )
-        fresh = [
-            VirtualClassroomEnrollment(virtual_classroom=vc, student=sp)
-            for sp in profiles
-            if sp.pk not in existing
-        ]
-        VirtualClassroomEnrollment.objects.bulk_create(fresh)
+        fresh = []
+        for sp in profiles:
+            if sp.pk in existing:
+                continue
+            enrollment = VirtualClassroomEnrollment.objects.filter(
+                virtual_classroom=vc,
+                student=sp,
+            ).first()
+            if enrollment is None:
+                VirtualClassroomEnrollment.objects.create(
+                    virtual_classroom=vc,
+                    student=sp,
+                    status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+                )
+            else:
+                enrollment.status = VirtualClassroomEnrollment.STATUS_ACTIVE
+                enrollment.removed_at = None
+                enrollment.save(update_fields=["status", "removed_at"])
+            fresh.append(sp.pk)
         added = len(fresh)
 
     _log(
@@ -3344,6 +3380,13 @@ def notifications(request):
     except (TypeError, ValueError):
         limit = 20
     limit = max(1, min(limit, 100))
+    try:
+        from apps.communication.notifications import notify_upcoming_class_schedules
+
+        notify_upcoming_class_schedules()
+    except Exception:
+        # Notification generation must never break the caller's bell feed.
+        pass
     # There is no scheduler process in the pilot. The student's own bell poll
     # (every 30s) delivers both the two-minute opening reminder and the
     # availability notice as soon as its window opens. Both sweeps are
@@ -3578,6 +3621,12 @@ def _human_size(num):
 def learning_resources(request):
     requested_vc = request.GET.get("vc_id") or request.GET.get("virtual_classroom_id")
     requested_year_id = request.GET.get("academic_year_id")
+    is_platform_admin = request.user.is_superuser or request.user.groups.filter(name="system_admin").exists()
+    from apps.accounts.campus import role_codes_for
+    is_school_wide_viewer = is_platform_admin or bool(
+        set(role_codes_for(request.user))
+        & {"principal", "elementary_principal", "assistant_principal", "quality_audit"}
+    )
     qs = (
         LearningResource.objects.filter(status=LearningResource.STATUS_ACTIVE)
         .select_related("subject", "uploaded_by")
@@ -3588,7 +3637,7 @@ def learning_resources(request):
         request.user.groups.filter(name="teacher").exists()
         and not request.user.is_superuser
     )
-    if is_teacher:
+    if is_teacher and not is_school_wide_viewer:
         from apps.accounts.models import teacher_subject_ids
         teacher_subject_ids_for_repo = teacher_subject_ids(request.user)
         if requested_vc:
@@ -3613,14 +3662,10 @@ def learning_resources(request):
     # Roles that see every classroom (as opposed to only their own). The System
     # Administrator holds every permission, so the shared repository must offer
     # the full classroom list and let the admin copy resources into any class.
-    is_platform_admin = request.user.is_superuser or request.user.groups.filter(name__in=["system_admin"]).exists()
     # Leadership (campus-wide) roles browse a true school-wide Material
     # Repository: every learning resource, including ones teachers only placed
     # in a specific Virtual Classroom. They are not students, so per-class
     # materials are not a leak for them.
-    is_school_wide_viewer = is_platform_admin or request.user.groups.filter(
-        name__in=["principal", "elementary_principal", "assistant_principal", "quality_audit"]
-    ).exists()
     if requested_vc:
         if is_teacher:
             cid = VirtualClassroom.objects.filter(
@@ -3664,7 +3709,11 @@ def learning_resources(request):
         placement = next(iter(r.placements.all()), None)
         topic = placement.topic.name if placement and placement.topic_id else "General Resources"
         size = ""
-        if r.file:
+        # A Principal's school-wide repository can contain hundreds of files.
+        # Asking remote storage for every file size here made the whole page
+        # wait on hundreds of serial HEAD requests. The read-only oversight
+        # view only needs the type label; keep size lookups for teacher views.
+        if r.file and not is_school_wide_viewer:
             try:
                 size = _human_size(r.file.size)
             except Exception:
@@ -4093,6 +4142,7 @@ def attendance(request):
 # POST /api/assessments/ — teacher assessment builder publish
 # ---------------------------------------------------------------------------
 _ASSESSMENT_IMAGE_MAX_BYTES = 350 * 1024
+_ASSESSMENT_AUDIO_VIDEO_MAX_BYTES = 4 * 1024 * 1024
 
 
 def _assessment_image_data(value):
@@ -4118,6 +4168,36 @@ def _assessment_image_data(value):
     if len(raw) > _ASSESSMENT_IMAGE_MAX_BYTES:
         raise ValidationError("Each assessment image must be 350 KB or smaller after compression.")
     return value
+
+
+def _assessment_question_media(value):
+    """Validate embedded image, audio, or video media from the question builder."""
+    if not isinstance(value, dict):
+        return None
+    kind = str(value.get("kind") or "").lower()
+    name = str(value.get("name") or "media").replace("\\", "/").rsplit("/", 1)[-1][:200]
+    data = value.get("data") or ""
+    if kind == "image":
+        image = _assessment_image_data(value)
+        return {"kind": "image", "name": name, "data": image} if image else None
+    if kind not in {"audio", "video"}:
+        return None
+    if not isinstance(data, str):
+        raise ValidationError("Question audio/video must be uploaded as a data URL.")
+    match = re.fullmatch(
+        r"data:(audio|video)/([A-Za-z0-9.+-]+);base64,([A-Za-z0-9+/]*={0,2})",
+        data,
+        flags=re.IGNORECASE,
+    )
+    if not match or match.group(1).lower() != kind:
+        raise ValidationError("Question media must be a valid {} file.".format(kind))
+    try:
+        raw = base64.b64decode(match.group(3), validate=True)
+    except (ValueError, binascii.Error):
+        raise ValidationError("Question {} could not be decoded.".format(kind))
+    if len(raw) > _ASSESSMENT_AUDIO_VIDEO_MAX_BYTES:
+        raise ValidationError("Question audio/video must be 4 MB or smaller.")
+    return {"kind": kind, "name": name, "data": data}
 
 
 def _compile_assessment_parts(data):
@@ -4203,9 +4283,11 @@ def _compile_assessment_parts(data):
 
         item = {"question": question_text, "point": points}
         try:
-            image = _assessment_image_data(question.get("media"))
-            if image:
-                item["image"] = image
+            media = _assessment_question_media(question.get("media"))
+            if media:
+                item["media"] = media
+                if media["kind"] == "image":
+                    item["image"] = media["data"]
             opt_images = question.get("optImgs") if isinstance(question.get("optImgs"), dict) else {}
             if question_type == AssessmentPart.TYPE_MULTIPLE_CHOICE:
                 options = question.get("options")
@@ -4363,6 +4445,78 @@ def _assessment_parts_changed(assessment, groups):
 
 @login_required
 @require_POST
+@api_perm_required("create_assessment_custom", allow_teacher=True)
+def assessment_import(request):
+    from apps.assessments.imports import parse_assessment_file
+
+    uploaded = request.FILES.get("file")
+    if uploaded is None:
+        return _err("Choose an assessment file to upload.")
+
+    try:
+        questions, errors = parse_assessment_file(uploaded.name, uploaded.read())
+    except ValueError as exc:
+        return _err(str(exc), 400)
+    except Exception as exc:
+        logger.exception("Assessment import parse failed")
+        return _err("The assessment file could not be read: {}".format(exc), 400)
+
+    if not questions:
+        message = "No valid questions were found."
+        if errors:
+            message += " " + " ".join(errors[:5])
+        return _err(message, 400)
+
+    qtype_names = {
+        "mc": "Multiple Choice",
+        "tf": "True / False",
+        "mt": "Matching Type",
+        "id": "Identification",
+        "sa": "Short Answer",
+        "numeric": "Numeric",
+        "es": "Essay",
+        "pp": "Position Paper",
+        "cs": "Case Study",
+        "nr": "Narrative Report",
+        "pt": "Performance-Based Task",
+    }
+    roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    parts = []
+    imported_questions = []
+    grouped = {}
+    for question in questions:
+        qtype = question["type"]
+        grouped.setdefault(qtype, []).append(question)
+
+    for index, (qtype, group) in enumerate(grouped.items()):
+        part_id = "import-p{}".format(index + 1)
+        subjective = qtype in {"es", "pp", "cs", "nr", "pt"}
+        kind = "Subjective" if subjective else "Objective"
+        parts.append({
+            "id": part_id,
+            "label": "Part {} – {} ({})".format(
+                roman[index] if index < len(roman) else str(index + 1),
+                kind,
+                qtype_names[qtype],
+            ),
+            "mode": "subjective" if subjective else "objective",
+            "qtype": qtype,
+        })
+        for question in group:
+            imported_questions.append({**question, "partId": part_id})
+
+    return _ok(
+        parts=parts,
+        questions=imported_questions,
+        imported=len(imported_questions),
+        skipped=len(errors),
+        warnings=errors[:50],
+        filename=uploaded.name,
+    )
+
+
+@login_required
+@require_POST
 @api_perm_required("update_assessment_custom", "archive_assessment_custom", "create_assessment_custom", allow_teacher=True)
 @transaction.atomic
 def assessments(request):
@@ -4468,6 +4622,8 @@ def assessments(request):
     for key in assessment_options:
         if key in data and not isinstance(data[key], bool):
             return _err("{} must be true or false.".format(key), 400)
+    if "autoRelease" in data and not isinstance(data["autoRelease"], bool):
+        return _err("autoRelease must be true or false.", 400)
     accepted_file_format = None
     if "acceptedFileFormat" in data:
         if not isinstance(data["acceptedFileFormat"], str) or len(data["acceptedFileFormat"]) > 100:
@@ -4546,6 +4702,7 @@ def assessments(request):
             assessment_method=method, assessment_type=a_type,
             instructions=(data.get("instructions") or ""),
             available_at=available_at,
+            auto_release=data.get("autoRelease", True),
             submission_deadline=submission_deadline or (timezone.now() + timedelta(days=1)),
             time_limit_minutes=time_limit or 60,
             passing_score_percentage=passing_score or 60,
@@ -4586,6 +4743,9 @@ def assessments(request):
         if available_at is not None:
             assessment.available_at = available_at
             update_fields.append("available_at")
+        if "autoRelease" in data and assessment.auto_release != data["autoRelease"]:
+            assessment.auto_release = data["autoRelease"]
+            update_fields.append("auto_release")
         if submission_deadline is not None:
             assessment.submission_deadline = submission_deadline
             update_fields.append("submission_deadline")
@@ -4607,10 +4767,11 @@ def assessments(request):
         virtual_classroom=vc,
         defaults={"assigned_by": request.user},
     )
-    try:
-        notif_service.notify_assessment_assignment(assignment)
-    except Exception:
-        pass
+    if assessment.auto_release:
+        try:
+            notif_service.notify_assessment_assignment(assignment)
+        except Exception:
+            pass
 
     if groups is not None:
         existing_parts = {part.pk: part for part in assessment.parts.all()}
@@ -5081,6 +5242,18 @@ def role_permissions(request):
     else:
         group.permissions.remove(permission)
 
+    # Django caches the effective permissions on each loaded User instance.
+    # Clear those caches for users in this role group so the next request
+    # reflects the new grant/revoke instead of an earlier in-memory result.
+    for target in group.user_set.all().iterator():
+        for cache_name in (
+            "_perm_cache",
+            "_user_perm_cache",
+            "_group_perm_cache",
+        ):
+            if hasattr(target, cache_name):
+                delattr(target, cache_name)
+
     _log(
         request.user,
         "role_permission_{}:" .format("grant" if grant else "revoke") + codename,
@@ -5373,6 +5546,8 @@ def messages(request):
         classroom = VirtualClassroom.objects.filter(pk=_coerce_int(data["classroom_id"])).first()
         if classroom is None or classroom not in _classrooms_for_user(user):
             return _err("You do not have access to this class chat.", 403)
+        if classroom.status != VirtualClassroom.STATUS_ACTIVE:
+            return _err("Archived classrooms are read-only.", 403)
         msg = GroupMessage.objects.create(sender=user, virtual_classroom=classroom, content=body)
         notif_service.notify_group_message(msg)
         _log(user, "group_message_sent", entity_type="GroupMessage", entity_id=msg.pk)

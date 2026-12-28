@@ -17,7 +17,7 @@ from django.db import IntegrityError, transaction
 
 from apps.academic_structure.models import AcademicYear, Section, Subject
 from apps.virtual_classrooms.models import VirtualClassroom
-from apps.virtual_classrooms.services import pick_section_teacher
+from apps.virtual_classrooms.services import create_virtual_classroom, pick_section_teacher
 
 
 @dataclass
@@ -119,18 +119,15 @@ def rollover_year(source_year, target_year):
             )
             try:
                 with transaction.atomic():
-                    created = VirtualClassroom.objects.create(
+                    _, was_created = create_virtual_classroom(
                         academic_year=target_year,
                         section=target_section,
                         subject=target_subject,
                         teacher=teacher,
                         grading_period=classroom.grading_period,
-                        status=VirtualClassroom.STATUS_ACTIVE,
                     )
-                from apps.virtual_classrooms.services import populate_classroom_defaults
-
-                populate_classroom_defaults(created)
-                report.classes += 1
+                if was_created:
+                    report.classes += 1
             except (IntegrityError, ValidationError) as exc:
                 report.skipped.append(_skip("Virtual classroom", str(classroom), exc))
 

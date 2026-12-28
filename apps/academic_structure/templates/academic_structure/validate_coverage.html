@@ -37,7 +37,7 @@
 <div class="stats-grid">
   <div class="stat-card">
     <div class="val">{{ total_subjects }}</div>
-    <div class="lbl">Subjects for Grade {{ section.grade_level }}</div>
+    <div class="lbl">Subjects for {{ section.get_grade_level_display }}</div>
   </div>
   <div class="stat-card">
     <div class="val">{{ missing_count }}</div>
@@ -94,7 +94,7 @@
   <div class="card-body">
     <div class="empty-state">
       <i class="fa-solid fa-book-open"></i>
-      <p>No active subjects defined for Grade {{ section.grade_level }} in {{ section.academic_year.label }}.</p>
+      <p>No active subjects defined for {{ section.get_grade_level_display }} in {{ section.academic_year.label }}.</p>
     </div>
   </div>
 </div>

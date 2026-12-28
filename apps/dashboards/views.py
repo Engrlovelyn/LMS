@@ -53,7 +53,10 @@ def system_admin(request, route=None):
 @never_cache
 @login_required
 def registrar(request, route=None):
-    if not _require_role(request.user, "registrar"):
+    if not (
+        _require_role(request.user, "registrar")
+        or _require_role(request.user, "system_admin")
+    ):
         return _deny_dashboard_access(request)
     ctx = dashboards_context.registrar_context(request.user)
     return render(request, "frontend/registrar.html", ctx)
@@ -75,7 +78,7 @@ def teacher(request, route=None):
 def principal(request, route=None):
     """The Principal dashboard, shared by both campuses.
 
-    The High School Principal (``principal``) and the Elementary Principal
+    The whole-school Principal (``principal``) and legacy Elementary Principal
     (``elementary_principal``) reach this same view and the same template. The
     campus is not a different screen, it is a different set of rows: which
     grade bands, sections, classrooms and announcements get loaded is decided

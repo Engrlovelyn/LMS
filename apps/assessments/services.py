@@ -46,6 +46,7 @@ def trigger_availability_notifications(assessment=None):
     now = timezone.now()
     assessments = Assessment.objects.filter(
         status=Assessment.STATUS_ACTIVE,
+        auto_release=True,
         available_at__lte=now,
         available_at__isnull=False,
     )
@@ -98,6 +99,7 @@ def trigger_opening_soon_notifications(assessment=None):
     now = timezone.now()
     assessments = Assessment.objects.filter(
         status=Assessment.STATUS_ACTIVE,
+        auto_release=True,
         available_at__gt=now,
         available_at__lte=now + timedelta(minutes=2),
         available_at__isnull=False,

@@ -18,7 +18,7 @@ ROLE_ORDER = [
 ROLE_LABELS = {
     "system_admin": "System Administrator",
     "registrar": "Registrar",
-    "principal": "High School Principal",
+    "principal": "Principal",
     "elementary_principal": "Elementary Principal",
     "assistant_principal": "Assistant Principal",
     "teacher": "Teacher",
@@ -31,8 +31,8 @@ ROLE_DASHBOARD_URLS = {
     "registrar": "dashboards:registrar",
     "teacher": "dashboards:teacher",
     "principal": "dashboards:principal",
-    # Same dashboard as the High School Principal: the campus split changes
-    # which data is loaded, not the screen the person sees.
+    # Legacy Elementary Principal uses the same dashboard, with its existing
+    # campus scope applied to the loaded data.
     "elementary_principal": "dashboards:principal",
     "assistant_principal": "dashboards:academic_coordinator",
     "student": "dashboards:student",
@@ -52,15 +52,47 @@ def get_user_role(user):
     return None
 
 
+def get_user_role_labels(user):
+    """Return every assigned role label in the same order used for login routing."""
+    if not user.is_authenticated:
+        return []
+    keys = set(user.groups.values_list("name", flat=True))
+    keys.update(user.role_assignments.values_list("role__code", flat=True))
+    return [ROLE_LABELS[code] for code in ROLE_ORDER if code in keys]
+
+
+def get_user_dashboards(user):
+    """Return one dashboard link per distinct dashboard assigned to this user."""
+    if not user.is_authenticated:
+        return []
+    keys = set(user.groups.values_list("name", flat=True))
+    keys.update(user.role_assignments.values_list("role__code", flat=True))
+    dashboards = {}
+    for code in ROLE_ORDER:
+        route = ROLE_DASHBOARD_URLS.get(code)
+        if code not in keys or not route:
+            continue
+        try:
+            url = reverse(route)
+        except NoReverseMatch:
+            continue
+        dashboards.setdefault(url, []).append(ROLE_LABELS.get(code, code))
+    return [
+        {"url": url, "label": " / ".join(labels)}
+        for url, labels in dashboards.items()
+    ]
+
+
 def context_get_user_role(request):
     role = get_user_role(request.user)
     email = getattr(request.user, "email", "")
     return {
         "user_role": role,
-        "user_role_label": ROLE_LABELS.get(role, "User"),
+        "user_role_label": " · ".join(get_user_role_labels(request.user)) or ROLE_LABELS.get(role, "User"),
         "view_dashboard_url": ROLE_DASHBOARD_URLS.get(
             role, "accounts:login_page"
         ),
+        "available_dashboards": get_user_dashboards(request.user),
         "user_display_name": getattr(request.user, "get_full_name", lambda: "")() or email,
         "user_email": email,
         "user_initials": _initials(request.user),

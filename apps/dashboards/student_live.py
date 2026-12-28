@@ -150,6 +150,8 @@ def assessments_for(vc, profile, now=None):
             status = "closed"
         elif deadline and deadline <= now:
             status = "overdue"
+        elif not a.auto_release:
+            status = "scheduled"
         elif a.available_at and a.available_at > now:
             status = "scheduled"
         elif a.lifecycle_stage == Assessment.STAGE_COMPLETED:

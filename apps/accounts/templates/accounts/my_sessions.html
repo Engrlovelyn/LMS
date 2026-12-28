@@ -1,58 +1,194 @@
 {% extends "base.html" %}
 {% block title %}Device Logs{% endblock %}
-{% block content %}
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Device Logs</h1>
-    <p class="page-sub">Review devices and browsers currently signed in to your account.</p>
-  </div>
-  <a class="btn btn-outline" href="{% url 'accounts:change_password' %}">
-    <i class="fa-solid fa-key"></i> Change Password
-  </a>
-</div>
-
-<div class="card">
-  <div class="card-header">
-    <div class="card-title"><i class="fa-solid fa-desktop"></i> Recent Device Activity</div>
-  </div>
-  <div class="card-body">
-    {% if sessions %}
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Device</th>
-            <th>IP Address</th>
-            <th>Signed In</th>
-            <th>Last Active</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for session in sessions %}
-          <tr>
-            <td>{{ session.device_info|truncatechars:60 }}</td>
-            <td>{{ session.ip_address|default:"—" }}</td>
-            <td>{{ session.created_at|date:"M d, Y H:i" }}</td>
-            <td>{{ session.last_active_at|date:"M d, Y H:i" }}</td>
-            <td class="text-right">
-              {% if session.is_current %}
-              <span class="pill pill-green">Current</span>
-              {% else %}
-              <form method="post" action="{% url 'accounts:revoke_session' session.pk %}" style="display:inline;">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline"><i class="fa-solid fa-sign-out-alt"></i> Revoke</button>
-              </form>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+{% block extra_head %}
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/mobile.css' %}">
+<style>
+  .device-logs-page{max-width:1440px;margin:0 auto;padding-top:24px}
+  .device-logs-page .page-header{align-items:center;margin-bottom:22px}
+  .device-logs-page .page-title{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(22px,2vw,28px);font-weight:800;letter-spacing:-.6px;color:var(--text-primary,#171717)}
+  .device-logs-page .page-sub{font-size:13px;color:var(--text-muted,#777);margin-top:5px}
+  .device-logs-page .device-actions{display:flex;gap:9px;flex-wrap:wrap}
+  .device-logs-page .btn-outline{border-color:var(--card-border);border-radius:10px;font-weight:700}
+  .device-logs-page .btn-outline:hover{border-color:var(--blue);color:var(--blue)}
+  .device-logs-page .session-summary{display:grid;grid-template-columns:repeat(2,minmax(180px,1fr));gap:14px;margin-bottom:18px}
+  .device-logs-page .summary-card{display:flex;align-items:center;gap:13px;padding:17px 20px;border:1px solid var(--card-border);border-radius:14px;background:var(--card-bg);box-shadow:var(--shadow-sm)}
+  .device-logs-page .summary-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:var(--accent);color:var(--blue);font-size:17px}
+  .device-logs-page .summary-label{font-size:11px;font-weight:700;color:var(--text-muted)}
+  .device-logs-page .summary-value{font-size:20px;font-weight:800;line-height:1.2;color:var(--text-primary)}
+  .device-logs-page .card{border-radius:16px;overflow:hidden;border-color:var(--card-border);box-shadow:var(--shadow-sm)}
+  .device-logs-page .card-header{padding:17px 22px;background:var(--card-bg);border-bottom:1px solid var(--card-border)}
+  .device-logs-page .card-title{font-size:14px;font-weight:800}
+  .device-logs-page .card-title i{color:var(--blue)}
+  .device-logs-page .card-body{padding:0}
+  .device-logs-page .table-wrap{overflow-x:auto}
+  .device-logs-page .data-table{width:100%;min-width:700px;margin-top:0;border-collapse:separate;border-spacing:0}
+  /* app.css has legacy global th/td borders for report tables. Keep those
+     print styles from leaking into this interactive session list. */
+  .device-logs-page .data-table thead th{padding:13px 18px;background:var(--gray-100);color:var(--gray-600);font-size:10px;letter-spacing:.08em;border:0;border-bottom:1px solid var(--card-border)}
+  .device-logs-page .data-table tbody td{padding:15px 18px;border:0;border-bottom:1px solid var(--card-border);font-size:13px;color:var(--text-primary)}
+  .device-logs-page .data-table tbody tr:last-child td{border-bottom:0}
+  .device-logs-page .device-cell{display:flex;align-items:center;gap:11px;min-width:250px}
+  .device-logs-page .device-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:10px;background:var(--accent);color:var(--blue)}
+  .device-logs-page .device-name{font-weight:700;max-width:430px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .device-logs-page .device-ip{font-variant-numeric:tabular-nums;color:var(--text-muted)}
+  .device-logs-page .pill-current{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:rgba(34,168,119,.13);color:#16845d;font-size:11px;font-weight:800}
+  .device-logs-page .empty-state{padding:54px 20px;text-align:center;color:var(--text-muted)}
+  .device-logs-page .empty-state i{display:block;margin-bottom:12px;color:var(--blue);font-size:28px}
+  [data-theme="dark"] .device-logs-page .data-table thead th{background:#222;color:#aaa}
+  @media(max-width:700px){.device-logs-page .page-header{align-items:stretch}.device-logs-page .device-actions .btn{justify-content:center;flex:1}.device-logs-page .session-summary{grid-template-columns:1fr 1fr}.device-logs-page .summary-card{padding:14px}.device-logs-page .card-header{padding:15px 16px}}
+  header.device-logs-header{background:linear-gradient(90deg,#3c220c,#b45309) !important;box-shadow:0 2px 20px rgba(17,17,17,.32)}
+  .sidebar .nav-item.active{background:#f59e0b;color:#111;font-weight:700}
+  .sidebar .nav-item.active .nav-item-icon,.sidebar .nav-item.active i{color:#fff}
+  .sidebar .sidebar-section-label{padding:12px 12px 5px;margin-top:5px;border-top:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:1.1px;line-height:1.2;white-space:nowrap}
+  .sidebar-inner>.sidebar-section-label:first-child{border-top:0;margin-top:0}
+</style>
+{% endblock %}
+{% block app_header %}
+<header class="device-logs-header" style="background:linear-gradient(90deg,#3c220c,#b45309) !important">
+  <button class="hamburger-btn" style="margin-left:14px" onclick="toggleSidebar()" aria-label="Toggle sidebar"><i class="fa-solid fa-bars"></i></button>
+  <div class="brand-block">
+    <div class="brand-logos">
+      <img src="{% static 'dashboards/img/SVI_logo.png' %}" class="brand-icon-img" alt="SVI logo">
+      <img src="{% static 'dashboards/img/TASS_logo.webp' %}" class="brand-icon-img" alt="TASS logo">
     </div>
-    {% else %}
-    <div class="empty-state"><i class="fa-solid fa-desktop"></i><p>No sessions recorded yet.</p></div>
+    <div class="brand-text">San Vicente Institute<span>Learning Management System</span></div>
+  </div>
+  <div class="header-main"><div class="header-right">
+    <button class="icon-btn" onclick="toggleNotif()" aria-label="Notifications"><i class="fa-solid fa-bell"></i><span class="badge" id="headerNotifBadge"{% if not unread_notification_count %} style="display:none"{% endif %}></span></button>
+    <button class="profile-btn" onclick="toggleProfile()" aria-label="Open profile menu">
+      <img src="data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 40 40%22><circle cx=%2220%22 cy=%2220%22 r=%2220%22 fill=%22%233a86d4%22/><text x=%2220%22 y=%2227%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22 font-weight=%22700%22 font-size=%2216%22>{{ user_initials }}</text></svg>" class="profile-img" alt="Profile">
+      <div><div class="profile-name">{{ user_display_name }}</div><div class="profile-role">{{ user_role_label }}</div></div>
+      <i class="fa-solid fa-chevron-down" style="font-size:9px;opacity:.5;margin-left:4px"></i>
+    </button>
+  </div></div>
+  <div class="notif-panel" id="notifPanel"><div class="notif-header">Notifications <span style="font-size:11px;color:var(--blue);cursor:pointer" onclick="markAllRead()">Mark all read</span></div><div id="notifList"><div class="notif-empty" id="notifEmpty"><i class="fa-solid fa-bell-slash"></i><span>No new notifications</span></div></div></div>
+  <div class="profile-panel" id="profilePanel">
+    <div class="profile-panel-header"><div class="profile-panel-name">{{ user_display_name }}</div><div class="profile-panel-role">{{ user_role_label }}</div></div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
+    <a class="profile-menu-item" href="{% url view_dashboard_url %}"><i class="fa-solid fa-house" style="width:16px"></i> Dashboard</a>
+    <a class="profile-menu-item" href="{% url 'accounts:change_password' %}"><i class="fa-solid fa-key" style="width:16px"></i> Change Password</a>
+    <button class="profile-menu-item danger" onclick="confirmLogout()"><i class="fa-solid fa-right-from-bracket" style="width:16px"></i> Log Out</button>
+  </div>
+</header>
+{% endblock %}
+{% block sidebar %}
+  {% if user_role == 'principal' or user_role == 'quality_audit' %}
+    {% if user_role == 'quality_audit' %}{% url 'dashboards:quality_audit' as device_dashboard_url %}{% else %}{% url 'dashboards:principal' as device_dashboard_url %}{% endif %}
+    <div class="sidebar-section-label">Overview</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></a>
+    <div class="sidebar-section-label">People &amp; Classes</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}teachers/"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard-user"></i></div><span class="nav-item-label">Teacher Activity</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}classes/"><div class="nav-item-icon"><i class="fa-solid fa-chalkboard"></i></div><span class="nav-item-label">Virtual Classrooms</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}students/"><div class="nav-item-icon"><i class="fa-solid fa-user-graduate"></i></div><span class="nav-item-label">Students</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}enrollment/"><div class="nav-item-icon"><i class="fa-solid fa-door-open"></i></div><span class="nav-item-label">Enrollment Status</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}demographics/"><div class="nav-item-icon"><i class="fa-solid fa-users-viewfinder"></i></div><span class="nav-item-label">Student Demographics</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}staffdemographics/"><div class="nav-item-icon"><i class="fa-solid fa-id-badge"></i></div><span class="nav-item-label">Staff Demographics</span></a>
+    {% if user_role == 'principal' %}
+    <div class="sidebar-section-label">Academic Setup</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}sections/"><div class="nav-item-icon"><i class="fa-solid fa-layer-group"></i></div><span class="nav-item-label">Sections</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}subjects/"><div class="nav-item-icon"><i class="fa-solid fa-book"></i></div><span class="nav-item-label">Subjects</span></a>
+    <div class="sidebar-section-label">Classes &amp; Learning</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}materials/"><div class="nav-item-icon"><i class="fa-solid fa-folder-open"></i></div><span class="nav-item-label">Material Repository</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}assessments/"><div class="nav-item-icon"><i class="fa-solid fa-file-pen"></i></div><span class="nav-item-label">Assessment Repository</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}performance/"><div class="nav-item-icon"><i class="fa-solid fa-chart-line"></i></div><span class="nav-item-label">Student Performance</span></a>
     {% endif %}
+    <div class="sidebar-section-label">Reports</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}attendance/"><div class="nav-item-icon"><i class="fa-solid fa-calendar-check"></i></div><span class="nav-item-label">Attendance Overview</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}reports/"><div class="nav-item-icon"><i class="fa-solid fa-chart-line"></i></div><span class="nav-item-label">Analytics &amp; Reports</span></a>
+    <div class="sidebar-section-label">Communication &amp; Activity</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}activitylog/"><div class="nav-item-icon"><i class="fa-solid fa-clock-rotate-left"></i></div><span class="nav-item-label">Activity Log</span></a>
+    <a class="nav-item" href="{{ device_dashboard_url }}announcements/"><div class="nav-item-icon"><i class="fa-solid fa-bullhorn"></i></div><span class="nav-item-label">Announcements</span></a>
+    <div class="sidebar-section-label">Settings</div>
+    <a class="nav-item" href="{{ device_dashboard_url }}settings/"><div class="nav-item-icon"><i class="fa-solid fa-gear"></i></div><span class="nav-item-label">Settings</span></a>
+  {% else %}
+    <div class="sidebar-section-label">Overview</div>
+    <a class="nav-item" href="{% url view_dashboard_url %}"><div class="nav-item-icon"><i class="fa-solid fa-house"></i></div><span class="nav-item-label">Dashboard</span></a>
+  {% endif %}
+  <div class="sidebar-section-label">Account Security</div>
+  <a class="nav-item active" href="{% url 'accounts:my_sessions' %}"><div class="nav-item-icon"><i class="fa-solid fa-laptop"></i></div><span class="nav-item-label">Device Logs</span></a>
+  <a class="nav-item" href="{% url 'accounts:change_password' %}"><div class="nav-item-icon"><i class="fa-solid fa-key"></i></div><span class="nav-item-label">Change Password</span></a>
+{% endblock %}
+{% block extra_js %}
+<script>
+  // Apply the same expanded dashboard shell used by the Principal dashboard.
+  // Inject after the base template's final theme rules so legacy shell styles
+  // cannot collapse the navigation or cover the page title.
+  (function () {
+    function applyDeviceLogsShell() {
+      var desktop = window.matchMedia('(min-width: 901px)').matches;
+      document.body.classList.add('device-logs-shell');
+      document.body.classList.toggle('sidebar-expanded', desktop);
+      var style = document.getElementById('deviceLogsShellOverrides');
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'deviceLogsShellOverrides';
+        document.head.appendChild(style);
+      }
+      style.textContent = desktop
+        ? 'body.device-logs-shell .sidebar{width:var(--sidebar-w)!important;transform:none!important}body.device-logs-shell .main{margin-left:var(--sidebar-w)!important;padding-top:28px!important}body.device-logs-shell .sidebar-section-label,body.device-logs-shell .nav-item-label{opacity:1!important;max-width:220px!important}body.device-logs-shell .nav-item{opacity:1!important}'
+        : 'body.device-logs-shell .main{margin-left:0!important}';
+    }
+    applyDeviceLogsShell();
+    window.addEventListener('resize', applyDeviceLogsShell, {passive:true});
+  })();
+</script>
+{% endblock %}
+{% block content %}
+<div class="device-logs-page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Device Logs</h1>
+      <p class="page-sub">Review devices and browsers currently signed in to your account.</p>
+    </div>
+    <div class="device-actions">
+      <a class="btn btn-outline" href="{% url view_dashboard_url %}"><i class="fa-solid fa-arrow-left"></i> Back to Dashboard</a>
+      <a class="btn btn-primary" href="{% url 'accounts:change_password' %}"><i class="fa-solid fa-key"></i> Change Password</a>
+    </div>
+  </div>
+
+  <div class="session-summary">
+    <div class="summary-card"><span class="summary-icon"><i class="fa-solid fa-laptop"></i></span><div><div class="summary-label">Recorded Sessions</div><div class="summary-value">{{ session_count }}</div></div></div>
+    <div class="summary-card"><span class="summary-icon"><i class="fa-solid fa-shield-halved"></i></span><div><div class="summary-label">Current Session</div><div class="summary-value">{% if has_current_session %}This device{% else %}Not listed{% endif %}</div></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="fa-solid fa-clock-rotate-left"></i> Recent Device Activity</div>
+    </div>
+    <div class="card-body">
+      {% if sessions %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Device</th><th>IP Address</th><th>Signed In</th><th>Last Active</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for session in sessions %}
+            <tr>
+              <td><div class="device-cell"><span class="device-icon"><i class="fa-solid fa-desktop"></i></span><span class="device-name" title="{{ session.device_info }}">{{ session.device_info|default:"Unknown device"|truncatechars:70 }}</span></div></td>
+              <td class="device-ip">{{ session.ip_address|default:"Not available" }}</td>
+              <td>{{ session.created_at|date:"M d, Y H:i" }}</td>
+              <td>{{ session.last_active_at|date:"M d, Y H:i" }}</td>
+              <td class="text-right">
+                {% if session.is_current %}
+                <span class="pill-current"><i class="fa-solid fa-circle" style="font-size:6px"></i> Current</span>
+                {% else %}
+                <form method="post" action="{% url 'accounts:revoke_session' session.pk %}" style="display:inline;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline"><i class="fa-solid fa-sign-out-alt"></i> Revoke</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state"><i class="fa-solid fa-laptop-slash"></i><strong>No sessions recorded yet</strong><p>Your device activity will appear here after your next sign-in.</p></div>
+      {% endif %}
+    </div>
   </div>
 </div>
 {% endblock %}

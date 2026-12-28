@@ -117,6 +117,7 @@ def _assessments_for_user(user):
         vc_ids = VirtualClassroomEnrollment.objects.filter(
             student=user.student_profile,
             status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            virtual_classroom__status=VirtualClassroom.STATUS_ACTIVE,
         ).values_list("virtual_classroom_id", flat=True)
         assignment_ids = AssessmentAssignment.objects.filter(
             virtual_classroom_id__in=vc_ids,
@@ -172,6 +173,7 @@ def _can_view_assessment(user, assessment):
             assessment=assessment,
             virtual_classroom__enrollments__student=user.student_profile,
             virtual_classroom__enrollments__status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+            virtual_classroom__status=VirtualClassroom.STATUS_ACTIVE,
         ).exists()
     return False
 
@@ -732,7 +734,7 @@ def assessment_assign(request, pk):
     return render(request, "assessments/assessment_assign.html", context)
 
 
-PROCTORING_COOLDOWN_SECONDS = 5
+PROCTORING_COOLDOWN_SECONDS = 10
 
 
 @login_required
@@ -789,6 +791,12 @@ def record_proctoring_event(request, pk):
         AssessmentProctoringEvent.EVENT_FOCUS_LOST,
         AssessmentProctoringEvent.EVENT_VISIBILITY_HIDDEN,
     }
+    # Screenshot/print UI can briefly take focus from the page. If the browser
+    # reported the shortcut first, keep that as the single, specific event.
+    if event_type in switch_events and recent_events.filter(
+        event_type=AssessmentProctoringEvent.EVENT_SCREENSHOT_KEY
+    ).exists():
+        return JsonResponse({"ok": True, "recorded": False, "reason": "screenshot_focus"})
     duplicate_types = switch_events if event_type in switch_events else {event_type}
     if recent_events.filter(event_type__in=duplicate_types).exists():
         return JsonResponse({"ok": True, "recorded": False, "reason": "duplicate"})
@@ -873,6 +881,7 @@ def assessment_submit(request, pk):
     enrolled_vc_ids = VirtualClassroomEnrollment.objects.filter(
         student=student,
         status=VirtualClassroomEnrollment.STATUS_ACTIVE,
+        virtual_classroom__status=VirtualClassroom.STATUS_ACTIVE,
     ).values_list("virtual_classroom_id", flat=True)
     assignments = AssessmentAssignment.objects.filter(
         assessment=assessment,
@@ -884,6 +893,8 @@ def assessment_submit(request, pk):
     selected_assignment = assignments.filter(pk=assignment_id).first() if assignment_id else assignments.first()
     if selected_assignment is None:
         return fail("This classroom assessment is not available to your account.", 403, "assignment_unavailable")
+    if selected_assignment.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return fail("Archived classrooms are read-only.", 403, "classroom_archived")
     from .scheduling import assessment_window, attempt_expiry
 
     json_payload = {}
@@ -1046,9 +1057,9 @@ def assessment_submit(request, pk):
         entries = []
         for item_key, fname in form.answers.get(part.pk, {}).items():
             if isinstance(fname, list):
-                entries.append((item_key, [form[f] for f in fname], True))
+                entries.append((item_key, [form[f] for f in fname], True, part.items.get(item_key, {})))
             else:
-                entries.append((item_key, form[fname], False))
+                entries.append((item_key, form[fname], False, part.items.get(item_key, {})))
         item_groups.append((part, entries))
     context = {
         "assessment": assessment,
@@ -1099,6 +1110,7 @@ def assessment_submit(request, pk):
                     "question_text": str(item_data.get("question") or ""),
                     "fields": [field_schema(name) for name in field_names],
                     "image": item_data.get("image", "") if isinstance(item_data, dict) else "",
+                    "media": item_data.get("media", {}) if isinstance(item_data, dict) else {},
                     "choice_images": item_data.get("choice_images", []) if isinstance(item_data, dict) else [],
                 })
             schema_parts.append({
@@ -1162,6 +1174,8 @@ def auto_grade_submission(request, pk, submission_pk):
         pk=submission_pk,
         assessment_assignment__assessment=assessment,
     )
+    if submission.assessment_assignment.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if request.method == "POST":
         graded = 0
         for response in submission.responses.select_related("part"):
@@ -1252,6 +1266,8 @@ def grade_submission(request, pk, submission_pk):
         pk=submission_pk,
         assessment_assignment__assessment=assessment,
     )
+    if submission.assessment_assignment.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     responses = list(submission.responses.select_related("part").order_by("part__order"))
     subjective_responses = [r for r in responses if r.part.requires_manual_grading]
     if request.method == "POST":
@@ -1427,6 +1443,8 @@ def grading_formula(request, vc_pk):
         VirtualClassroom.objects.select_related("academic_year", "subject"),
         pk=vc_pk,
     )
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     formula = getattr(vc, "grading_formula", None)
     form = GradingComponentForm(
         request.POST or None,
@@ -1496,6 +1514,8 @@ def grade_book(request, vc_pk):
     )
     grades = {}
     if request.method == "POST":
+        if vc.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
         if not has_permission(request.user, "assessments.compute_student_grade"):
             return HttpResponseForbidden(
                 "You do not have permission to compute grades."
@@ -1546,6 +1566,8 @@ def compute_grades(request, vc_pk):
     if not user_can_read_grade(request.user, vc.section.grade_level):
         return HttpResponseForbidden("You cannot compute grades for this classroom.")
     if request.method == "POST":
+        if vc.status != VirtualClassroom.STATUS_ACTIVE:
+            return HttpResponseForbidden("Archived classrooms are read-only.")
         formula = getattr(vc, "grading_formula", None)
         if not formula:
             messages.error(

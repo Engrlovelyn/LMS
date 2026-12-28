@@ -12,10 +12,9 @@ Notes:
   role is the single home for what the old `tass_administrator` (SVI
   Administrator) code covered — the two were duplicates, and only the
   Quality Assurance name is used.
-- `principal` = High School Principal, `elementary_principal` = Elementary
-  Principal. The school runs two campuses; the split is enforced in
-  `apps.accounts.campus` as a data-visibility boundary, so the two roles carry
-  the same grants here.
+- `principal` = whole-school Principal, `elementary_principal` = legacy
+  Elementary Principal. Scope is enforced in `apps.accounts.campus` as a
+  data-visibility boundary.
 - `log_in_user` and `view_role_based_dashboard` are granted to every role so all
   authenticated users can reach their role dashboard.
 """

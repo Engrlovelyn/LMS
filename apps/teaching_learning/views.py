@@ -657,6 +657,8 @@ def topic_list(request, vc_pk):
 @_teacher_or_permission_required("add_topic_custom")
 def topic_add(request, vc_pk):
     vc = get_object_or_404(VirtualClassroom, pk=vc_pk)
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if request.user.groups.filter(name="teacher").exists() and vc.teacher_id != request.user.pk:
         return HttpResponseForbidden("You can only add topics to a classroom you teach.")
     form = TopicForm(request.POST or None)
@@ -674,6 +676,8 @@ def topic_add(request, vc_pk):
 @_teacher_or_permission_required("add_topic_custom")
 def topic_update(request, pk):
     topic = get_object_or_404(Topic, pk=pk)
+    if topic.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if request.user.groups.filter(name="teacher").exists() and topic.virtual_classroom.teacher_id != request.user.pk:
         return HttpResponseForbidden("You can only update topics in a classroom you teach.")
     form = TopicForm(request.POST or None, instance=topic)
@@ -691,6 +695,8 @@ def topic_update(request, pk):
 @_teacher_or_permission_required("add_topic_custom")
 def topic_archive(request, pk):
     topic = get_object_or_404(Topic, pk=pk)
+    if topic.virtual_classroom.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if request.user.groups.filter(name="teacher").exists() and topic.virtual_classroom.teacher_id != request.user.pk:
         return HttpResponseForbidden("You can only remove topics in a classroom you teach.")
     vc_pk = topic.virtual_classroom_id
@@ -706,6 +712,8 @@ def topic_archive(request, pk):
 @_teacher_or_permission_required("upload_learning_resource")
 def resource_attach(request, vc_pk):
     vc = get_object_or_404(VirtualClassroom, pk=vc_pk)
+    if vc.status != VirtualClassroom.STATUS_ACTIVE:
+        return HttpResponseForbidden("Archived classrooms are read-only.")
     if not (request.user.is_superuser or vc.teacher_id == request.user.pk):
         return HttpResponseForbidden("You can only add resources to a classroom you teach.")
     form = ResourceAttachForm(request.POST or None)

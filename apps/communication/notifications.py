@@ -17,6 +17,7 @@ the import direction already used by ``assessments.views._notify``.
 """
 
 import logging
+import datetime
 from urllib.parse import urlencode
 
 from django.urls import NoReverseMatch, reverse
@@ -242,6 +243,26 @@ def _other_dashboard_target(n, user):
 
 def notification_target(n, user=None):
     """The most specific page a notification should open."""
+    if n.notification_type == Notification.TYPE_MESSAGE and n.source_type == "feedback_new":
+        from apps.feedback.models import FeedbackReport
+
+        report = FeedbackReport.objects.filter(pk=n.source_id).first()
+        if report and user and (
+            user.is_superuser or user.groups.filter(name="system_admin").exists()
+        ):
+            return _reverse_or_blank("feedback:detail", report.pk)
+        return ""
+    if n.notification_type == Notification.TYPE_MESSAGE and n.source_type == "feedback_status":
+        from apps.feedback.models import FeedbackReport
+
+        report = FeedbackReport.objects.filter(
+            pk=n.source_id, submitted_by=user
+        ).first()
+        if report:
+            return "{}#feedback-{}".format(
+                _reverse_or_blank("feedback:my_reports"), report.pk
+            )
+        return ""
     # The standalone teacher dashboard is the current UI. Route teacher bell
     # clicks there and let its query handler open the selected classroom/tab.
     teacher_target = _teacher_dashboard_target(n, user)
@@ -639,6 +660,53 @@ def notify_teacher_classroom_assignment(classroom, assigned_by=None):
     )
 
 
+def notify_upcoming_class_schedules(now=None):
+    """Notify classroom teachers and enrolled students about classes in 5 min.
+
+    Notification polling runs every 30 seconds. A one-minute window around
+    the five-minute mark makes this reliable despite small poll timing drift;
+    the date-specific source key makes repeat polls idempotent while allowing
+    the same recurring class to notify again on its next scheduled day.
+    """
+    from apps.virtual_classrooms.models import VirtualClassroom
+
+    now = timezone.localtime(now or timezone.now())
+    day = now.strftime("%A")
+    now_naive = now.replace(tzinfo=None)
+    created = 0
+    classrooms = VirtualClassroom.objects.filter(
+        status=VirtualClassroom.STATUS_ACTIVE,
+        schedule_day=day,
+        schedule_start_time__isnull=False,
+        schedule_end_time__isnull=False,
+    ).select_related("subject", "section", "teacher")
+    for classroom in classrooms:
+        scheduled_at = datetime.datetime.combine(now.date(), classroom.schedule_start_time)
+        seconds_until_start = (scheduled_at - now_naive).total_seconds()
+        if not 270 <= seconds_until_start < 330:
+            continue
+        recipients = active_student_user_ids(classroom)
+        if classroom.teacher_id:
+            recipients.append(classroom.teacher_id)
+        recipients = list(dict.fromkeys(recipients))
+        if not recipients:
+            continue
+        start_label = classroom.schedule_start_time.strftime("%I:%M %p").lstrip("0")
+        created += _bulk_create(
+            recipients,
+            virtual_classroom=classroom,
+            notification_type=Notification.TYPE_CLASSROOM,
+            source_type="class_schedule_{}".format(now.date().strftime("%Y%m%d")),
+            source_id=classroom.pk,
+            title="Class Starts in 5 Minutes",
+            message="{} begins at {} in 5 minutes.".format(
+                classroom.subject.name, start_label
+            ),
+            url=_reverse_or_blank("classrooms:classroom_detail", classroom.pk),
+        )
+    return created
+
+
 def sync_attendance_notification(
     *, user_id, virtual_classroom, session, is_absent=None, absent_label="absent",
     status_label=None,
@@ -764,6 +832,19 @@ def can_access(notification, user):
         return False
     if notification.recipient_id != user.pk and not user.is_superuser:
         return False
+    if notification.notification_type == Notification.TYPE_MESSAGE and notification.source_type == "feedback_status":
+        from apps.feedback.models import FeedbackReport
+
+        return FeedbackReport.objects.filter(
+            pk=notification.source_id, submitted_by=user
+        ).exists()
+    if notification.notification_type == Notification.TYPE_MESSAGE and notification.source_type == "feedback_new":
+        from apps.feedback.models import FeedbackReport
+
+        return bool(
+            (user.is_superuser or user.groups.filter(name="system_admin").exists())
+            and FeedbackReport.objects.filter(pk=notification.source_id).exists()
+        )
     if notification.notification_type == Notification.TYPE_ASSESSMENT and notification.source_id:
         from apps.assessments.models import Assessment, AssessmentAssignment, AssessmentProctoringEvent
 
@@ -817,6 +898,22 @@ def can_access(notification, user):
             pk=notification.source_id,
             teacher=user,
             status=VirtualClassroom.STATUS_ACTIVE,
+        ).exists()
+    if notification.notification_type == Notification.TYPE_CLASSROOM and notification.source_type.startswith("class_schedule_"):
+        from apps.virtual_classrooms.models import VirtualClassroom
+
+        classroom = VirtualClassroom.objects.filter(
+            pk=notification.source_id,
+            status=VirtualClassroom.STATUS_ACTIVE,
+        ).first()
+        if classroom is None or classroom.pk != notification.virtual_classroom_id:
+            return False
+        if classroom.teacher_id == user.pk:
+            return True
+        return VirtualClassroomEnrollment.objects.filter(
+            virtual_classroom=classroom,
+            student__user=user,
+            status=VirtualClassroomEnrollment.STATUS_ACTIVE,
         ).exists()
     # Re-check the role audience at click time, so a notification generated
     # before an account changed role cannot still open a notice it may no

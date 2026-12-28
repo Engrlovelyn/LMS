@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SVI LMS – Quality Assurance Dashboard</title>
+<link rel="icon" type="image/png" href="{% static 'accounts/img/SVI_logo.png' %}">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fraunces:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'fontawesome/css/all.min.css' %}">
 <link rel="stylesheet" href="{% static 'css/calendar.css' %}">
@@ -622,6 +623,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
 
 </style>
 
+<link rel="stylesheet" href="{% static 'css/feedback.css' %}?v=5">
 </head>
 <body>
 {{ qa_data|json_script:"qa-backend-data" }}
@@ -658,6 +660,7 @@ body.sidebar-expanded .universal-footer{margin-left:var(--sidebar-w)}
       <div class="profile-panel-name">{{ user_display_name }}</div>
       <div class="profile-panel-role">{{ user_role_label }}</div>
     </div>
+    {% include "frontend/_role_dashboard_switcher.html" %}
     <button class="profile-menu-item" onclick="openProfile();closeAllPanels()"><i class="fa-solid fa-user" style="width:16px"></i> My Profile</button>
     <button class="profile-menu-item" onclick="window.location.href='/accounts/sessions/'"><i class="fa-solid fa-laptop" style="width:16px"></i> Device Logs</button>
     <button class="profile-menu-item" onclick="showView('settings');closeAllPanels()"><i class="fa-solid fa-gear" style="width:16px"></i> Settings</button>
@@ -1387,7 +1390,7 @@ function qaFilter(rows,term,fields){
 function qaTerm(id){ const el=document.getElementById(id); return el?(el.value||'').trim().toLowerCase():''; }
 function qaGradeText(v){ if(v==null||v==='') return '—'; const s=String(v); return s.indexOf('Grade')===0?s:'Grade '+s; }
 function qaStudentSurname(r){if(r.last)return String(r.last);var n=String(r.name||'').trim();if(n.indexOf(',')>=0)return n.split(',')[0].trim();var p=n.split(/\s+/);return p.length?p[p.length-1]:'';}
-function qaStudentCompare(a,b){var ga=parseInt(String(a.grade||'').replace(/\D+/g,''),10),gb=parseInt(String(b.grade||'').replace(/\D+/g,''),10);ga=isNaN(ga)?Number.MAX_SAFE_INTEGER:ga;gb=isNaN(gb)?Number.MAX_SAFE_INTEGER:gb;if(ga!==gb)return ga-gb;var sex=function(r){var s=String(r.sex||r.gender||'').toLowerCase();return s==='m'||s==='male'?0:(s==='f'||s==='female'?1:2);};if(sex(a)!==sex(b))return sex(a)-sex(b);return qaStudentSurname(a).localeCompare(qaStudentSurname(b),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});}
+function qaStudentCompare(a,b){return qaStudentSurname(a).localeCompare(qaStudentSurname(b),undefined,{sensitivity:'base'})||String(a.first||'').localeCompare(String(b.first||''),undefined,{sensitivity:'base'});}
 
 function renderQaStudents(){
   const box=document.getElementById('qaStudentsRows');
@@ -2532,5 +2535,6 @@ window.csrfToken = (function () {
 {{ menu_permission_codenames|json_script:"menu-permission-codenames" }}
 <script src="{% static 'js/menu_permissions.js' %}" defer></script>
 <script src="{% static 'js/refresh_state.js' %}?v=1"></script>
+{% include "feedback/widget.html" %}
 </body>
 </html>

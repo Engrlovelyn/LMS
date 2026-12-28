@@ -12,6 +12,17 @@
   #assessmentForm .form-label,
   #assessmentForm .card-title,
   #assessmentForm .assessment-prompt { -webkit-user-select:none; user-select:none; }
+  .matching-question-board{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr);gap:12px;align-items:stretch;margin:12px 0 18px;padding:14px;border:1px solid var(--card-border);border-radius:12px;background:var(--card-bg,#fff);}
+  .matching-column{display:grid;gap:9px;align-content:start;z-index:2;}
+  .matching-column-title{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);margin:0 0 2px;}
+  .matching-choice{min-height:42px;width:100%;padding:9px 12px;border:1.5px solid var(--card-border);border-radius:9px;background:var(--card-bg,#fff);color:var(--text-primary);font:inherit;text-align:left;cursor:pointer;}
+  .matching-choice:hover,.matching-choice:focus-visible{border-color:var(--blue);outline:2px solid color-mix(in srgb,var(--blue) 25%,transparent);}
+  .matching-choice.is-selected{border-color:var(--blue);background:var(--light-blue);}
+  .matching-choice.is-matched{border-color:#16a34a;background:#f0fdf4;}
+  .matching-center{display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;font-weight:700;text-align:center;z-index:2;}
+  .matching-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible;}
+  .matching-fallback{display:none!important;}
+  @media(max-width:600px){.matching-question-board{grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);gap:6px;padding:9px}.matching-choice{padding:8px;font-size:12px;overflow-wrap:anywhere}.matching-center{font-size:9px}}
 </style>
 {% endblock %}
 {% block content %}
@@ -92,7 +103,7 @@
   {% endif %}
 
   {% for part, entries in item_groups %}
-  <div class="card" id="submissionAttachmentsCard" style="margin-bottom:18px;">
+  <div class="card" id="submissionAttachmentsCard" data-assessment-part-type="{{ part.question_type }}" style="margin-bottom:18px;">
     <div class="card-header">
       <div class="card-title">
         <i class="fa-solid fa-question"></i>
@@ -106,8 +117,17 @@
       {% if part.question_text %}
       <p class="assessment-prompt" style="margin:0 0 12px;font-size:13px;color:var(--text-muted);">{{ part.question_text }}</p>
       {% endif %}
-      {% for item_key, field, is_multi in entries %}
+      {% for item_key, field, is_multi, item_data in entries %}
       <div class="form-group" style="margin-bottom:16px;">
+        {% if item_data.media.kind == "image" %}
+        <img src="{{ item_data.media.data }}" alt="Question image: {{ item_data.media.name }}" style="display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:0 0 12px;">
+        {% elif item_data.media.kind == "audio" %}
+        <audio controls preload="metadata" style="display:block;max-width:100%;margin:0 0 12px;" aria-label="Question audio: {{ item_data.media.name }}"><source src="{{ item_data.media.data }}"></audio>
+        {% elif item_data.media.kind == "video" %}
+        <video controls preload="metadata" style="display:block;width:min(100%,720px);max-height:420px;border-radius:10px;margin:0 0 12px;" aria-label="Question video: {{ item_data.media.name }}"><source src="{{ item_data.media.data }}"></video>
+        {% elif item_data.image %}
+        <img src="{{ item_data.image }}" alt="Question image" style="display:block;max-width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:0 0 12px;">
+        {% endif %}
         {% if is_multi %}
           <label class="form-label">{{ field.0.label }}</label>
           {% for f in field %}{{ f }}{% endfor %}
@@ -166,6 +186,71 @@
 
 {% block extra_js %}
 <script>
+/* Matching Type: students connect each left item to a right item. The real
+ * Django select fields stay in the form as the submitted, graded answers. */
+(function(){
+  var palette=['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2','#db2777','#65a30d'];
+  function initMatchingBoards(){
+    document.querySelectorAll('#assessmentForm [data-assessment-part-type="matching_type"] .form-group').forEach(function(group){
+      var selects=Array.prototype.slice.call(group.querySelectorAll('select[data-premise]'));
+      if(!selects.length||group.querySelector('.matching-question-board'))return;
+      var pairs=selects.map(function(select,index){
+        var options=Array.prototype.slice.call(select.options).filter(function(option){return option.value!=='';});
+        return {select:select,index:index,premise:select.dataset.premise||('Item '+(index+1)),targets:options.map(function(option){return option.value;})};
+      });
+      var prompt=selects[0].dataset.matchQuestion;
+      var promptLabel=group.querySelector('label.form-label');
+      if(prompt&&promptLabel)promptLabel.textContent=prompt;
+      var targets=[];
+      pairs.forEach(function(pair){pair.targets.forEach(function(target){if(targets.indexOf(target)<0)targets.push(target);});});
+      if(!targets.length)return;
+      for(var i=targets.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var temp=targets[i];targets[i]=targets[j];targets[j]=temp;}
+      var board=document.createElement('div');board.className='matching-question-board';board.setAttribute('role','group');board.setAttribute('aria-label','Matching question');
+      var left=document.createElement('div');left.className='matching-column';
+      var center=document.createElement('div');center.className='matching-center';center.textContent='CONNECT';
+      var right=document.createElement('div');right.className='matching-column';
+      var leftTitle=document.createElement('div');leftTitle.className='matching-column-title';leftTitle.textContent='Items';left.appendChild(leftTitle);
+      var rightTitle=document.createElement('div');rightTitle.className='matching-column-title';rightTitle.textContent='Matches';right.appendChild(rightTitle);
+      var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('matching-lines');svg.setAttribute('aria-hidden','true');
+      board.appendChild(left);board.appendChild(center);board.appendChild(right);board.appendChild(svg);
+      var rows=[],targetButtons={},selectedIndex=null;
+      pairs.forEach(function(pair){
+        var button=document.createElement('button');button.type='button';button.className='matching-choice matching-premise';button.textContent=pair.premise;button.setAttribute('aria-pressed','false');
+        button.addEventListener('click',function(){var row=rows[pair.index];if(row.target){row.select.value='';row.select.dispatchEvent(new Event('change',{bubbles:true}));if(targetButtons[row.target]){targetButtons[row.target].classList.remove('is-matched');targetButtons[row.target].style.borderColor='';}row.target=null;row.button.classList.remove('is-matched');drawLines();}selectedIndex=pair.index;rows.forEach(function(current,index){current.button.classList.toggle('is-selected',index===selectedIndex);current.button.setAttribute('aria-pressed',index===selectedIndex?'true':'false');});center.textContent='PICK MATCH';});
+        left.appendChild(button);rows.push({button:button,select:pair.select,target:null,color:palette[pair.index%palette.length]});
+      });
+      targets.forEach(function(target){
+        var button=document.createElement('button');button.type='button';button.className='matching-choice matching-target';button.textContent=target;button.dataset.target=target;
+        button.addEventListener('click',function(){
+          if(selectedIndex===null){center.textContent='PICK ITEM';return;}
+          rows.forEach(function(row,index){if(index!==selectedIndex&&row.target===target){row.target=null;row.button.classList.remove('is-matched');row.select.value='';row.select.dispatchEvent(new Event('change',{bubbles:true}));}});
+          var row=rows[selectedIndex];row.target=target;row.select.value=target;row.select.dispatchEvent(new Event('change',{bubbles:true}));
+          row.button.classList.remove('is-selected');row.button.classList.add('is-matched');row.button.setAttribute('aria-pressed','false');
+          selectedIndex=null;center.textContent='CONNECTED';drawLines();
+          var owner=rows.findIndex(function(candidate){return candidate.target===target;});
+          Object.keys(targetButtons).forEach(function(key){targetButtons[key].classList.toggle('is-matched',key===target);targetButtons[key].style.borderColor=key===target?rows[owner].color:'';});
+        });
+        right.appendChild(button);targetButtons[target]=button;
+      });
+      pairs.forEach(function(pair,index){
+        pair.select.classList.add('matching-fallback');
+        var chosen=pair.select.value;
+        if(chosen&&targets.indexOf(chosen)>=0){rows[index].target=chosen;rows[index].button.classList.add('is-matched');targetButtons[chosen].classList.add('is-matched');}
+      });
+      group.appendChild(board);
+      function drawLines(){
+        while(svg.firstChild)svg.removeChild(svg.firstChild);
+        var box=board.getBoundingClientRect();if(!box.width||!box.height)return;
+        svg.setAttribute('viewBox','0 0 '+box.width+' '+box.height);
+        rows.forEach(function(row){if(!row.target||!targetButtons[row.target])return;var a=row.button.getBoundingClientRect(),b=targetButtons[row.target].getBoundingClientRect();var line=document.createElementNS('http://www.w3.org/2000/svg','path');var x1=a.right-box.left,y1=a.top+a.height/2-box.top,x2=b.left-box.left,y2=b.top+b.height/2-box.top;line.setAttribute('d','M '+x1+' '+y1+' C '+(x1+30)+' '+y1+', '+(x2-30)+' '+y2+', '+x2+' '+y2);line.setAttribute('fill','none');line.setAttribute('stroke',row.color);line.setAttribute('stroke-width','3');line.setAttribute('stroke-linecap','round');svg.appendChild(line);});
+      }
+      board.addEventListener('click',function(){window.requestAnimationFrame(drawLines);});
+      window.addEventListener('resize',drawLines);drawLines();
+    });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initMatchingBoards);else initMatchingBoards();
+})();
+
 /* Assessment integrity monitoring.
  *
  * A browser can detect that the student left the tab/window and can notice a
@@ -186,6 +271,7 @@
   var shotModal = document.getElementById('assessmentShotModal');
   var shotDismiss = document.getElementById('assessmentShotDismiss');
   var submitted = false;
+  var lastScreenshotSignal = 0;
 
   // A single tab switch fires blur + visibilitychange within a few ms; the
   // server also collapses rapid duplicates, but this keeps the client quiet.
@@ -227,6 +313,9 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       hiddenStart = Date.now();
+      // Screenshot/print UI can temporarily hide or blur the page. When the
+      // browser exposed the shortcut to us, classify that burst as a capture.
+      if (Date.now() - lastScreenshotSignal < 5000) return;
       showWarning();
       send('visibility_hidden', { source: 'visibilitychange' });
     } else {
@@ -238,7 +327,10 @@
       hiddenStart = null;
     }
   });
-  window.addEventListener('blur', function () { send('focus_lost', { source: 'window_blur' }); });
+  window.addEventListener('blur', function () {
+    if (document.hidden || Date.now() - lastScreenshotSignal < 5000) return;
+    send('focus_lost', { source: 'window_blur' });
+  });
   window.addEventListener('focus', function () { send('focus_gained', { source: 'window_focus' }); });
 
   // Screenshot / print / save keypresses: warned, not blocked (best effort).
@@ -247,6 +339,7 @@
     var isPrint = e.ctrlKey && (e.key === 'p' || e.key === 'P');
     var isSave = e.ctrlKey && (e.key === 's' || e.key === 'S');
     if (isShot || isPrint || isSave) {
+      lastScreenshotSignal = Date.now();
       send('screenshot_key', { detail: e.key });
       showShotWarning();
     }

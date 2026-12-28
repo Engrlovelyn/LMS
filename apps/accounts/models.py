@@ -148,13 +148,8 @@ class Role(models.Model):
         SYSTEM_ADMIN = "system_admin", "System Administrator"
         REGISTRAR = "registrar", "Registrar"
         TEACHER = "teacher", "Teacher"
-        # The principal role code predates the school being split into a
-        # Junior/High School campus and an Elementary campus. It is kept as
-        # `principal` (rather than renamed) so every existing assignment, group
-        # and login redirect keeps working; only the display label says which
-        # campus it governs. Scope itself lives on `Campus.Scope`, not on the
-        # role, so an Assistant Principal can be scoped per campus too.
-        PRINCIPAL = "principal", "High School Principal"
+        # The sole Principal role covers the whole school, including Elementary.
+        PRINCIPAL = "principal", "Principal"
         ELEMENTARY_PRINCIPAL = "elementary_principal", "Elementary Principal"
         ASSISTANT_PRINCIPAL = "assistant_principal", "Assistant Principal"
         STUDENT = "student", "Student"
@@ -277,7 +272,7 @@ class EmployeeProfile(models.Model):
         on_delete=models.CASCADE,
         related_name="employee_profile"
     )
-    employee_number = models.CharField(max_length=15, unique=True)
+    employee_number = models.CharField(max_length=15, unique=True, null=True, blank=True)
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
     middle_initial = models.CharField(
@@ -435,6 +430,14 @@ def _sync_user_groups(user):
             user.groups.add(group)
         else:
             user.groups.remove(group)
+
+    for cache_name in (
+        "_perm_cache",
+        "_user_perm_cache",
+        "_group_perm_cache",
+    ):
+        if hasattr(user, cache_name):
+            delattr(user, cache_name)
 
 
 @receiver(post_save, sender=RoleAssignment)
